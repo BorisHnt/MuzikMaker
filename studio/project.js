@@ -5,6 +5,7 @@ import { validateLanes } from './automation.js'
 import { catalog, createGenome } from '../dsp/src/index.js'
 
 export const modules = new Map(catalog.map(m => [m.id, m]))
+export const MAX_TRACKS = 64
 export const drums = {
   'orbital-k01': ['Kick', '#e7ac57', [0,4,8,12]],
   'nightform-sn4': ['Snare', '#e18fca', [4,12,15]],
@@ -94,7 +95,7 @@ export function validate(p) {
   check([1,2].includes(p.version) && [8,16,32].includes(p.division))
   range(p.bpm,40,240); int(p.length,1,32); int(p.swing,0,60); range(p.master,-60,6)
   flag(p.song); int(p.pattern,0,p.version===2?MAX_PATTERNS-1:3)
-  check(Array.isArray(p.tracks)); int(p.tracks.length,1,16)
+  check(Array.isArray(p.tracks)); int(p.tracks.length,1,MAX_TRACKS)
   const bars = p.tracks[0].clips.length
   if(p.version===2)validateTimeline(p.arrangement,check,int)
   else { check(p.arrangement===undefined); int(bars,1,64) }

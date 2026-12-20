@@ -4,7 +4,7 @@ import { connectMCP } from './mcp-client.js'
 import { editProject as remoteEdit, projectInfo, catalogInfo } from './mcp-commands.js'
 import { bindTimeline } from './arrange-controls.js'
 import { byId, endOf, localStep, MAX_PATTERNS, patternCount, patternName, upgrade } from './timeline.js'
-import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid } from './project.js'
+import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
 import { views, format } from './views.js'
 import { keys, root, newNote, putNote, editRoll, quantize } from './piano.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
@@ -478,8 +478,9 @@ main.onclick=e=>{
       p.pattern=i
     })
     case 'add':
-      if(p.tracks.length>=16) return notify('Maximum 16 tracks')
+      if(p.tracks.length>=MAX_TRACKS) return notify(`Maximum ${MAX_TRACKS} tracks`)
       return choose('Add instrument',Object.keys(instruments).map(id=>[id,(synths[id]?'Synth':'Drum')+' / '+modules.get(id).name]),id=>{
+        if(p.tracks.length>=MAX_TRACKS) return notify(`Maximum ${MAX_TRACKS} tracks`)
         p.tracks.push(track(id,0))
         selectPattern(p,p.pattern)
         ui.selected.clear();ui.clip=null;ui.editor=null

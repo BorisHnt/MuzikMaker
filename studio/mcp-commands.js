@@ -4,7 +4,7 @@ import { applyPad, genetics, loadGenome, modes, pads, saveGenome } from './genom
 import { moveEffect } from './fx-order.js'
 import { upgrade, MAX_PATTERNS, MAX_STEPS, songLength, endOf, ordered } from './timeline.js'
 import { extend, fits, insertClip, moveClips, splitClip, unlinkClip } from './clips.js'
-import { validate, selectPattern, blankPattern, instruments, modules, track, makeModule, isSynth, uid } from './project.js'
+import { validate, selectPattern, blankPattern, instruments, modules, track, makeModule, isSynth, uid, MAX_TRACKS } from './project.js'
 import { newNote } from './piano.js'
 import { targets, makeLane } from './automation.js'
 
@@ -68,7 +68,8 @@ export async function editProject(current,args) {
     switch(a.op) {
       case 'set_tempo': check(numeric(a.bpm,40,240),'Invalid BPM');p.bpm=Math.round(a.bpm*10)/10;break
       case 'add_track': {
-        check(p.tracks.length<16&&own(instruments,a.type),'Unknown instrument or 16-track limit')
+        check(p.tracks.length<MAX_TRACKS,`Maximum ${MAX_TRACKS} tracks`)
+        check(own(instruments,a.type),'Unknown instrument')
         const t=track(a.type,0)
         bank(t,p.pattern)
         if(a.name!==undefined){check(nameOk(a.name),'Invalid track name');t.name=a.name}
