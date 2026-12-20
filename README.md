@@ -40,7 +40,8 @@ Dans Rack ou Sequencer, utiliser **+ Instrument**. Pulse B-1 et ELEV A-3 sont mo
 **Piano roll** ouvre le pattern de la piste. Draw crée une note, le glisser la déplace et le bord droit règle sa durée. Le clic droit la supprime. Sélectionner une note pour la dupliquer, affiner sa hauteur en demi-tons ou régler l’accent. Snap règle la grille d’édition indépendamment de la subdivision de lecture. Free ou Alt pendant un geste donne une résolution de 1/64 de pas. Quantize aligne les départs des notes visibles dans la boucle et refuse de superposer deux départs de même hauteur.
 
 - **Velocity** règle la vélocité de chaque note.
-- **Pitch / Glide** règle la hauteur finale en demi-tons, la durée de glissement en pas et la courbure. Activer Glide sur la note d’arrivée. Sur les synthés polyphoniques, le point de départ est la première voix qui se termine à cet instant.
+- **Pitch / Glide** règle la hauteur finale en demi-tons, la durée du glissement en pas et sa courbure. Activer **Glide chord** pour toutes les notes du même départ, ou **Glide** pour une seule note. Sur Atlas, Nexus et Morphogen en polyphonie, les notes qui se touchent gardent leur voix et leur enveloppe. L’appariement conserve les notes communes et minimise le déplacement des autres voix. **Glide source** impose une note de départ. **Apply timing to chord** partage la durée et la courbe entre les notes liées de l’accord.
+- En mode **Glide**, tirer le point droit d’une note vers le point gauche de la suivante. Un lien explicite tient la voix jusqu’à sa destination, y compris si les deux barres sont espacées ou se chevauchent. Un clic droit sur le lien le retire. Les deux gestes sont annulables.
 - **Expression** règle la fraction du volume initial à atteindre en fin de note.
 - **Automation** ouvre les courbes du pattern. Le séquenceur de batterie propose le même onglet pour la piste sélectionnée.
 
@@ -100,7 +101,7 @@ Export WAV produit une passe du mode actif en PCM stéréo 16 bits à 48 kHz, li
 - `studio/panels/` contient les façades vectorielles Penpot. Les attributs `data-layer` associent les calques aux commandes de `studio/panels.js` et aux tracés de `studio/displays.js`. Les polices et leurs licences sont dans `fonts/`.
 - `dsp/` reprend les sources, exemples de code, tests et [notes de MuzikMaker DSP v0.1](dsp/README.md). Les fichiers générés de l'archive et son manifeste npm ne sont pas inclus. Le clap CL-4 accepte désormais une à huit impulsions. Les projets antérieurs conservent les quatre impulsions d’origine.
 
-L'interface expose les six percussions, cinq synthés et dix effets en série, avec 64 pistes, huit effets par piste, 1 024 patterns par piste, 32 pas par cycle et 32 768 pas par morceau au maximum. Ces limites de projet ne garantissent pas la lecture en temps réel sur toute machine. Le prototype ParallelFX reste dans les sources DSP. Son interface, les clips audio, Warp et les fonctions Fluid avancées restent à développer. Le MCP v0.1 est disponible après appairage.
+L'interface expose les six percussions, cinq synthés et dix effets en série, avec 64 pistes, huit effets par piste, 1 024 patterns par piste, 32 pas par cycle et 32 768 pas par morceau au maximum. Ces limites de projet ne garantissent pas la lecture en temps réel sur toute machine. Le prototype ParallelFX reste dans les sources DSP. Son interface, les clips audio, Warp et les fonctions Fluid avancées restent à développer. Le MCP est disponible après appairage.
 
 ## MCP (pilotage IA)
 

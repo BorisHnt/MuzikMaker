@@ -2,6 +2,7 @@ import { blankPattern, isSynth, modules, uid, MAX_TRACKS } from './project.js'
 import { MAX_PATTERNS, MAX_STEPS, endOf, ordered } from './timeline.js'
 import { duplicateClips, extend, fits, moveClips, selection, trim } from './clips.js'
 import { targets } from './automation.js'
+import { canLinkGlide, isPolyphonic, removeGlideLink, renewNoteIds, setGlideLink } from './voice-leading.js'
 
 const check=(condition,message)=>{if(!condition)throw Error(message)}
 const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max
@@ -31,7 +32,7 @@ function duplicateTrack(p,t,a,created) {
   copy.id=uid()
   const map=new Map([[t.id,copy.id],['mix:'+t.id,'mix:'+copy.id]])
   for(const f of copy.fx){const prev=f.id;f.id=uid();map.set(prev,f.id)}
-  if(isSynth(copy))for(const pattern of copy.patterns)for(const note of pattern||[])note.id=uid()
+  if(isSynth(copy))for(const pattern of copy.patterns)if(pattern)renewNoteIds(pattern)
   if(a.copy_clips===false)copy.clips=[]
   else for(const c of copy.clips)c.id=uid()
   const where=a.index??p.tracks.indexOf(t)+1
@@ -64,7 +65,7 @@ function copyOrClearPattern(p,a,t,bank) {
   for(const row of rows) {
     bank(row,to)
     const notes=copy&&row.patterns[from]?structuredClone(row.patterns[from]):blankPattern(row)
-    if(copy&&isSynth(row))for(const note of notes)note.id=uid()
+    if(copy&&isSynth(row))renewNoteIds(notes)
     row.patterns[to]=notes
   }
 }
@@ -124,6 +125,25 @@ export function extraOperation(p,a,{getTrack,getUnit,getClip,created,resolve,ban
       const notes=a.notes.map(readNote)
       check(a.replace!==false||target.length+notes.length<=256,'Maximum 256 notes per pattern')
       t.patterns[a.pattern]=a.replace===false?target.concat(notes):notes
+      break
+    }
+    case 'edit_glide_links': {
+      const t=getTrack(a.track),length=a.length??p.length
+      check(isSynth(t)&&isPolyphonic(t),'Choose a polyphonic synth')
+      check(integer(length,1,32),'Invalid cycle length')
+      check(Array.isArray(a.links)&&a.links.length>=1&&a.links.length<=64,'Choose 1–64 glide links')
+      const notes=bank(t,a.pattern),byId=new Map(notes.map(n=>[n.id,n]))
+      for(const link of a.links) {
+        const note=byId.get(resolve(link.to))
+        check(note,'Unknown destination note')
+        if(link.from===null)removeGlideLink(note)
+        else {
+          const source=byId.get(resolve(link.from))
+          check(source&&canLinkGlide(source,note,length),'Choose an earlier source note or one that meets the destination at the loop boundary')
+          setGlideLink(notes,source,note)
+          assign(note,link,['glide','curve'])
+        }
+      }
       break
     }
     case 'set_steps': {

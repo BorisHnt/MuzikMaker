@@ -6,6 +6,7 @@ import { applyPad, genetics, loadGenome, pads, saveGenome } from './genome.js'
 import { newNote, putNote } from './piano.js'
 import { Engine } from './engine.js'
 import { bounce } from './bounce.js'
+import { matchVoices } from './voice-leading.js'
 
 const block=()=>[new Float32Array(128),new Float32Array(128)]
 function song(type) {
@@ -64,6 +65,92 @@ test('Deleted notes release even when tempo or clip changes',()=>{
   const row=e.tracks.get(t.id)
   assert.equal(row.pending.length,0)
   assert.equal(row.units.get(t.id).voices[0].env.stage,4)
+})
+
+test('Chord voice leading keeps shared tones, minimizes travel and respects manual links',()=>{
+  const sources=[{id:'g',pitch:67},{id:'low',pitch:48},{id:'c',pitch:60},{id:'e',pitch:64}]
+  const close=[{id:'b',pitch:71},{id:'stay',pitch:64},{id:'d',pitch:62}]
+  const pairs=(notes)=>[...matchVoices(sources,notes)].map(([id,s])=>[id,s.id])
+  assert.deepEqual(pairs(close).sort(),[['b','g'],['d','c'],['stay','e']])
+  assert.deepEqual(pairs([{...close[0],glideFrom:'c'},...close.slice(1)]).sort(),[['b','c'],['d','g'],['stay','e']])
+  assert.equal(pairs([{...close[0],glideFrom:'missing'}]).length,0)
+  const expanded=matchVoices(sources.slice(0,1),[...close,{id:'f',pitch:66}])
+  assert.deepEqual([...expanded.keys()],['f'])
+})
+
+test('Polyphonic chord glides preserve the voice and envelope on all three poly synths',()=>{
+  for(const type of ['atlas-s2','nexus-f4','morphogen-bz']) {
+    const {p,t}=song(type)
+    p.swing=25
+    const chord=[60,64,67].map(n=>newNote(0,n))
+    Object.assign(chord[0],{bend:2,expression:.4})
+    t.patterns[0]=[...chord,...[59,64,69,77].map(n=>({
+      ...newNote(1,n,2),slide:true,glide:1,curve:0,velocity:68
+    }))]
+    const e=new Engine(48000),out=block(),transitions=[]
+    e.update(p)
+    const synth=e.tracks.get(t.id).units.get(t.id),onEvent=synth.onEvent.bind(synth)
+    synth.onEvent=event=>{
+      if(event.type!=='noteTransition'){onEvent(event);return}
+      const voice=synth.voices.find(v=>v.id===event.fromId)
+      const {t,renderedGain,note,renderedBend}=voice
+      const phase=voice.phase.slice()
+      onEvent(event)
+      assert.equal(voice.id,event.id,type)
+      assert.equal(voice.t,t,type)
+      assert.deepEqual(voice.phase,phase,type)
+      assert.equal(voice.glideStart,note+renderedBend,type)
+      assert.equal(voice.velocityFrom,renderedGain,type)
+      transitions.push([event.note,event.fromId,e.frame+event.offset])
+    }
+    while(e.frame<10700)e.render(out,true)
+    assert.deepEqual(transitions,[[59,1,7500],[64,2,7500],[69,3,7500]],type)
+    const voice=synth.voices.find(v=>v.id===4)
+    assert.ok(voice.note>59&&voice.note<62,type)
+    assert.ok(synth.voices.some(v=>v.active&&v.note===77),type)
+    while(e.frame<17000)e.render(out,true)
+    assert.equal(voice.note,59,type)
+    assert.ok(out[0].some(sample=>Math.abs(sample)>.001),type)
+    e.render(out,false)
+    assert.equal(e.tracks.get(t.id).pending.length,0,type)
+    assert.equal(voice.env.stage,4,type)
+  }
+})
+
+test('Explicit glide links carry across a loop and are chased only from notes that really played',()=>{
+  const {p,t}=song('atlas-s2')
+  const last=newNote(3,67), first={...newNote(0,60),slide:true,glideFrom:last.id}
+  t.patterns[0]=[first,last]
+  const e=new Engine(48000),out=block()
+  e.update(p)
+  const synth=e.tracks.get(t.id).units.get(t.id),events=[],onEvent=synth.onEvent.bind(synth)
+  synth.onEvent=event=>{events.push([event.type,event.note,e.frame+event.offset]);onEvent(event)}
+  while(e.frame<24100)e.render(out,true)
+  assert.deepEqual(events.filter(([type])=>type!=='noteOff'),[
+    ['noteOn',60,0],['noteOn',67,18000],['noteTransition',60,24000]
+  ])
+  e.seek(0)
+  e.render(out,true)
+  assert.deepEqual(events.at(-1),['noteOn',60,0])
+})
+
+test('Directed glide links bridge gaps and hand off overlaps without changing written note lengths',()=>{
+  const {p,t}=song('nexus-f4')
+  const short=newNote(0,60),overlap=newNote(0,67,3)
+  const down={...newNote(2,58),slide:true,glideFrom:overlap.id}
+  const up={...newNote(2,70),slide:true,glideFrom:short.id}
+  t.patterns[0]=[short,overlap,down,up]
+  const e=new Engine(48000),out=block()
+  e.update(p)
+  const synth=e.tracks.get(t.id).units.get(t.id),events=[],onEvent=synth.onEvent.bind(synth)
+  synth.onEvent=event=>{events.push([event.type,event.note,event.fromId,e.frame+event.offset]);onEvent(event)}
+  while(e.frame<6500)e.render(out,true)
+  assert.equal(events.length,2)
+  while(e.frame<12100)e.render(out,true)
+  assert.deepEqual(events.filter(([type])=>type==='noteTransition'),[
+    ['noteTransition',58,2,12000],['noteTransition',70,1,12000]
+  ])
+  assert.deepEqual(t.patterns[0].map(n=>n.duration),[1,3,1,1])
 })
 
 test('Piano note replacement and imports reject malformed notes and genomes',()=>{

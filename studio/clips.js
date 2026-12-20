@@ -1,6 +1,7 @@
 import { blankPattern, isSynth, uid } from './project.js'
 import { endOf, localStep, MAX_PATTERNS, MAX_STEPS, ordered, patternName } from './timeline.js'
 import { targets } from './automation.js'
+import { renewNoteIds } from './voice-leading.js'
 
 export function fits(t,c,ignored=new Set()) {
   return c.start>=0 && c.length>0 && endOf(c)<=MAX_STEPS &&
@@ -34,7 +35,7 @@ function prepareCopies(p,items,source=p) {
     if(pattern>=MAX_PATTERNS)throw Error('Maximum 1,024 patterns per track')
     counts.set(to,pattern+1)
     const notes=structuredClone(from.patterns[c.pattern])
-    if(isSynth(to))for(const note of notes)note.id=uid()
+    if(isSynth(to))renewNoteIds(notes)
     for(const lane of source.lanes||[]) {
       const {id,key,row}=original.get(lane.target)
       if(lane.scope!==c.pattern || source.tracks[row]!==from)continue

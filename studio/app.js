@@ -10,7 +10,8 @@ import { bindTimeline } from './arrange-controls.js'
 import { byId, endOf, localStep, MAX_PATTERNS, patternCount, patternName, upgrade } from './timeline.js'
 import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
 import { views, format } from './views.js'
-import { keys, root, newNote, putNote, editRoll, quantize } from './piano.js'
+import { keys, root, newNote, putNote, editRoll, quantize, unlinkRollGlide } from './piano.js'
+import { defaultChordGlide, isPolyphonic, removeNote, renewNoteIds, setGlideLink } from './voice-leading.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
 import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
@@ -341,6 +342,7 @@ function selectStep(el,toggle) {
   main.querySelector('[data-row="'+ui.row+'"] [data-step="'+ui.step+'"]').focus({preventScroll:true})
 }
 main.oncontextmenu=e=>{
+  if(unlinkRollGlide(e,editProject(),ui,commit))return
   const point=e.target.closest('[data-point]')
   if(point) {
     e.preventDefault()
@@ -351,9 +353,9 @@ main.oncontextmenu=e=>{
   const note=e.target.closest('[data-event]')
   if(note){
     e.preventDefault()
-    const t=p.tracks[ui.row]
-    const index=editProject().pattern
-    t.patterns[index]=t.patterns[index].filter(n=>n.id!==note.dataset.event)
+    const notes=p.tracks[ui.row].patterns[editProject().pattern]
+    const index=notes.findIndex(n=>n.id===note.dataset.event)
+    if(index>=0)removeNote(notes,index)
     commit();return
   }
   const module=e.target.closest('.module')
@@ -405,17 +407,34 @@ main.onclick=e=>{
     case 'drums': ui.row=p.tracks.findIndex(t=>!isSynth(t)); break
     case 'lower': case 'higher': ui.octaves[t.id]=root(t,ui)+(act==='lower'?-12:12); break
     case 'select': case 'draw': case 'glide': ui.tool=act;break
-    case 'delete': listNotes.splice(listNotes.indexOf(selected),1);break
+    case 'delete': if(selected)removeNote(listNotes,listNotes.indexOf(selected));break
     case 'duplicate': {
       let start=selected.start+selected.duration
       while(start<editProject().length && listNotes.some(s=>s.start===start && s.note===selected.note))start++
       if(start>editProject().length-1/64)return notify('No space after this note')
       const copy={...selected,id:uid(),start}
+      if(copy.glideFrom)copy.glideFrom=null
       if(!putNote(listNotes,copy))return notify('Maximum 256 notes')
       ui.note=copy.id;break
     }
     case 'quantize': if(!quantize(editProject(),ui))return notify('Quantize would overlap identical pitches');break
-    case 'noteSlide': selected.slide=!selected.slide;selected.glide??=.5;ui.lane='pitch';break
+    case 'noteSlide': selected.slide=!selected.slide;selected.glide??=defaultChordGlide;ui.lane='pitch';break
+    case 'chordGlide': {
+      if(!selected||!isPolyphonic(t))return
+      const chord=listNotes.filter(n=>n.start===selected.start)
+      const enabled=!chord.every(n=>n.slide)
+      for(const n of chord){n.slide=enabled;n.glide??=defaultChordGlide}
+      ui.lane='pitch'
+      break
+    }
+    case 'chordGlideTiming': {
+      if(!selected||!isPolyphonic(t))return
+      for(const n of listNotes)if(n.start===selected.start&&n.slide) {
+        n.glide=selected.glide??defaultChordGlide
+        n.curve=selected.curve??1
+      }
+      break
+    }
     case 'noteAccent': selected.accent=!selected.accent;break
     case 'clearRow': t.patterns[editProject().pattern]=isSynth(t)?[]:Array.from({length:32},emptyStep);break
     case 'drumLane': ui.drumAuto=el.dataset.show!=='steps';break
@@ -501,7 +520,7 @@ main.onclick=e=>{
       for(const row of p.tracks) {
         while(row.patterns.length<=i)row.patterns.push(null)
         row.patterns[i]=structuredClone(row.patterns[p.pattern])
-        if(isSynth(row))for(const n of row.patterns[i])n.id=uid()
+        if(isSynth(row))renewNoteIds(row.patterns[i])
       }
       p.pattern=i
     })
@@ -642,6 +661,16 @@ main.onchange=e=>{
   if(prop==='pattern'){selectPattern(p,val);p.song=false;ui.note=null;commit();return}
   if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
   if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
+  if(el.hasAttribute('data-glide-source')) {
+    const notes=t.patterns[editProject().pattern]
+    const n=notes.find(n=>n.id===ui.note), from=notes.find(n=>n.id===el.value)
+    if(n) {
+      if(from)setGlideLink(notes,from,n)
+      else if(!el.value)n.glideFrom=null
+      commit()
+    }
+    return
+  }
   if(el.hasAttribute('data-nexus-algorithm')) {
     if(el.value!==''){applyNexusAlgorithm(t,+el.value);commit()}
     return

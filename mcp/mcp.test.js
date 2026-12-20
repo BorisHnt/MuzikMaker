@@ -177,3 +177,26 @@ test('Track duplication and bulk deletion preserve references and clean sidechai
   ]}),/Keep at least one track/)
   assert.equal(JSON.stringify(first.project),untouched)
 })
+
+test('MCP draws and removes glide links by alias and preserves them in independent copies',async()=>{
+  const p=demo(), {revision}=await projectInfo(p)
+  const {project}=await editProject(p,{revision,operations:[
+    {op:'add_track',type:'morphogen-bz',alias:'pad'},
+    {op:'add_note',track:'pad',pattern:0,start:0,note:60,duration:4,alias:'origin'},
+    {op:'add_note',track:'pad',pattern:0,start:6,note:67,duration:4,alias:'destination'},
+    {op:'edit_glide_links',track:'pad',pattern:0,links:[{from:'origin',to:'destination',glide:1.75,curve:.25}]},
+    {op:'copy_pattern',track:'pad',source:0,destination:1},
+    {op:'duplicate_track',track:'pad'},
+    {op:'edit_glide_links',track:'pad',pattern:0,links:[{from:null,to:'destination'}]}
+  ]})
+  const [original,copy]=project.tracks.slice(-2)
+  const [before,after]=copy.patterns[0]
+  assert.equal(after.glideFrom,before.id)
+  assert.notEqual(before.id,original.patterns[0][0].id)
+  assert.equal(original.patterns[0][1].glideFrom,null)
+  assert.equal(original.patterns[0][1].slide,false)
+  assert.equal(after.glide,1.75)
+  assert.equal(after.curve,.25)
+  assert.equal(original.patterns[1][1].glideFrom,original.patterns[1][0].id)
+  assert.equal(copy.patterns[1][1].glideFrom,copy.patterns[1][0].id)
+})

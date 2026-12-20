@@ -1,0 +1,87 @@
+export const defaultChordGlide = .5
+export const touches = (end,start) => Math.abs(end-start)<1e-6
+export const isPolyphonic = t => !('legato' in t.params)&&!(t.params.schemaVersion===2&&t.params.voiceMode>0)
+export const curvedProgress = (time,curve) => time+curve*(time*time*(3-2*time)-time)
+
+export const naturalEnd = (note,length) => note.start+Math.min(note.duration,length)
+export const canLinkGlide = (source,destination,length) =>
+  source.id!==destination.id&&source.start<length&&destination.start<length&&
+  (source.start<destination.start||touches(naturalEnd(source,length),destination.start+length))
+
+export function forwardLinks(notes) {
+  const starts=new Map(notes.map(n=>[n.id,n.start]))
+  const links=new Map()
+  for(const n of notes)if(n.slide&&n.glideFrom&&starts.get(n.glideFrom)<n.start) {
+    const current=links.get(n.glideFrom)
+    if(!current||n.start<current.start||n.start===current.start&&n.note<current.note)links.set(n.glideFrom,n)
+  }
+  return links
+}
+
+export function removeGlideLink(note) {
+  note.slide=false
+  note.glideFrom=null
+}
+
+export function removeNote(notes,index) {
+  const [removed]=notes.splice(index,1)
+  for(const n of notes)if(n.glideFrom===removed.id)removeGlideLink(n)
+}
+
+export function setGlideLink(notes,source,note) {
+  for(const n of notes)if(n!==note&&n.glideFrom===source.id)removeGlideLink(n)
+  note.slide=true
+  note.glideFrom=source.id
+  note.glide??=defaultChordGlide
+}
+
+const byPitch = (a,b) => a.pitch-b.pitch||(a.id<b.id?-1:Number(a.id>b.id))
+
+// For pitches on a line, an optimal assignment of the remaining voices preserves
+// their pitch order. If the chord sizes differ, skip voices in the larger chord.
+function matchByDistance(sources,destinations,links) {
+  if(!sources.length||!destinations.length)return
+  const reversed=sources.length>destinations.length
+  const [short,long]=reversed?[destinations,sources]:[sources,destinations]
+  const stride=long.length+1
+  const cost=new Float64Array((short.length+1)*stride).fill(Infinity)
+  const take=new Uint8Array(cost.length)
+  cost.fill(0,0,stride)
+  for(let i=1;i<=short.length;i++)for(let j=i;j<stride;j++) {
+    const at=i*stride+j
+    const distance=Math.abs(short[i-1].pitch-long[j-1].pitch)
+    const paired=cost[at-stride-1]+distance
+    const skipped=cost[at-1]
+    take[at]=paired<skipped
+    cost[at]=take[at]?paired:skipped
+  }
+  for(let i=short.length,j=long.length;i>0;j--)if(take[i*stride+j]) {
+    const [source,destination]=reversed?[long[j-1],short[i-1]]:[short[i-1],long[j-1]]
+    links.set(destination.id,source)
+    i--
+  }
+}
+
+export function matchVoices(sources,destinations) {
+  const links=new Map()
+  if(!sources.length||!destinations.length)return links
+  const available=[...sources].sort(byPitch)
+  const waiting=[...destinations].sort(byPitch)
+  const assign=(destination,where)=>{
+    if(where>=0)links.set(destination.id,available.splice(where,1)[0])
+  }
+  for(const d of waiting)if(d.glideFrom)assign(d,available.findIndex(s=>s.id===d.glideFrom))
+  const automatic=waiting.filter(d=>!d.glideFrom)
+  for(const d of automatic)assign(d,available.findIndex(s=>touches(s.pitch,d.pitch)))
+  matchByDistance(available,automatic.filter(d=>!links.has(d.id)),links)
+  return links
+}
+
+// New event IDs must carry the links when an independent pattern is created.
+export function renewNoteIds(notes) {
+  const ids=new Map(notes.map(n=>[n.id,crypto.randomUUID()]))
+  for(const n of notes) {
+    n.id=ids.get(n.id)
+    if(n.glideFrom)n.glideFrom=ids.get(n.glideFrom)??null
+  }
+}

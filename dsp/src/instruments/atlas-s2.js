@@ -124,6 +124,7 @@ export default class AtlasS2 extends MonoEngine {
   }
 
   legatoEnabled() {return this.p.voiceMode===2}
+  allowsVoiceTransition() {return this.p.schemaVersion!==2||this.p.voiceMode===0}
 
   noteOn(e) {
     const p=this.p, v2=p.schemaVersion===2

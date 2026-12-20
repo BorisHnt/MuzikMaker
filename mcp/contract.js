@@ -17,6 +17,7 @@ const clipFields = {
 const noteFields = {
   start:num('Start in sequencer steps'),note:int('MIDI pitch 12–119'),duration:num('Length in steps'),
   velocity:int('1–127'),slide:bool,glide:num('Glide length 0–8 steps'),
+  glideFrom:{type:['string','null'],description:'Optional source note UUID or alias for a polyphonic slide. Null uses automatic chord voice leading.'},
   bend:num('Final pitch offset in semitones -12 to 12'),curve:num('Glide shape 0–1'),
   expression:num('Final volume fraction 0–1'),accent:bool,detune:num('Pitch offset in semitones')
 }
@@ -43,6 +44,11 @@ export const operations = [
   op('clear_pattern',{track,pattern,clear_automation:bool},['pattern']),
   op('set_notes',{track,pattern,notes:{type:'array',maxItems:256,items:obj(noteFields,['start','note','duration'])},
     replace:{...bool,description:'Replace pattern notes by default. False appends.'}},['track','pattern','notes']),
+  op('edit_glide_links',{track,pattern,length:int('Pattern cycle length, defaults to the project grid length'),
+    links:{type:'array',minItems:1,maxItems:64,items:obj({
+      from:{type:['string','null'],description:'Source note UUID or alias. Null removes the destination’s link and disables its glide.'},
+      to:str('Destination note UUID or alias'),glide:num('Optional glide length in steps'),curve:num('Optional curve, 0 to 1')
+    },['from','to'])}},['track','pattern','links']),
   op('set_steps',{track,pattern,steps:{type:'array',maxItems:32,items:obj(drumFields,['step','on'])},
     replace:{...bool,description:'True clears steps before applying the batch. Default false.'}},['track','pattern','steps']),
   op('transform_notes',{track,pattern,from:num('Inclusive range start'),to:num('Exclusive range end'),length:int('Cycle length, default 32'),

@@ -110,7 +110,7 @@ Unités : Hz, seconde (pas milliseconde), dB, demi-ton MIDI fractionnaire, ratio
  {type:'glide',offset:64,id:'lead-1',note:67.25,seconds:.15}]
 ```
 
-Souligner les limites : ADSR et pitch fonctionnent, mais les graphes d'automations éditables, Fluid Chords (appariement entre accords), Fluid FX, Morph et Rhythm au niveau du projet ne sont pas implémentés. Les paramètres de réverbération, délai et filtre ne doivent pas être considérés comme parfaitement transparents lorsqu'ils sont modulés brutalement.
+Le studio gère le legato polyphonique entre accords adjacents. Il apparie les notes et transmet chaque trajet au DSP en conservant l’enveloppe et la phase de la voix source. Les paramètres de réverbération, délai et filtre restent sensibles aux modulations brutales.
 
 ### Morphogen BZ
 

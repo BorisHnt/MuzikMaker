@@ -144,7 +144,7 @@ export class Module {
 function makeVoice(){return {active:false,pan:0,side:0,id:null,note:60,target:60,glide:0,glideTotal:0,glideStart:60,velocity:1,t:0,phase:new Float64Array(48),data:new Float64Array(96),f1:new Biquad(),f2:new Biquad(),low:new OnePole(),high:new OnePole(),env:new ADSR(),fenv:new ADSR(),lastL:0,lastR:0,fadeL:0,fadeR:0,fade:0,choke:0,chokeTotal:0,level:0};}
 export class VoiceEngine extends Module {
   constructor(id,schema,poly=8){super(id,'instrument',{...schema,...INST});this.poly=poly;}
-  allocate(){this.voices=Array.from({length:this.poly},()=>makeVoice());this.voiceAllocate();this.tailFrames=Math.ceil((this.schema.release?.max??0)*this.fs);}
+  allocate(){this.voices=Array.from({length:this.poly},()=>makeVoice());this.voiceAllocate();this.glideGainFrames=Math.max(1,Math.round(.004*this.fs));this.tailFrames=Math.ceil((this.schema.release?.max??0)*this.fs);}
   voiceAllocate(){}
   resetState(){for(const v of this.voices){v.active=false;v.id=null;v.fade=0;v.level=0;v.lastL=v.lastR=0;}this.voiceReset();}
   voiceReset(){}
@@ -152,9 +152,13 @@ export class VoiceEngine extends Module {
   articulation(v,e) {
     v.ageSteps=0; v.duration=e.duration||0; v.expression=e.expression??1; v.bend=e.bend||0;
     v.curve=e.curve??1; v.glideSteps=0;
+    v.renderedBend=0;v.renderedGain=v.velocity;v.velocityRamp=0;
   }
   setup(v,e){}
-  noteOn(e){let v=this.voices.find(x=>!x.active);if(!v){v=this.voices[0];for(let i=1;i<this.voices.length;i++){const q=this.voices[i];if((q.t>0 && v.t===0) || (q.t>0 && q.level<v.level))v=q;}}this.startVoice(v,e);}
+  noteOn(e){let v=this.voices.find(x=>!x.active);if(!v){v=this.voices[0];for(let i=1;i<this.voices.length;i++){
+    const q=this.voices[i],release=q.env.stage===4,released=v.env.stage===4;
+    if(e.preferRelease&&release!==released?release:q.t>0&&(v.t===0||q.level<v.level))v=q;
+  }}this.startVoice(v,e);}
   noteOff(e){for(const v of this.voices)if(v.active&&v.id===(e.id??e.note??60)){v.env.off();v.fenv.off();}}
   glideVoice(v,note,seconds,event={}){
     v.glideStart=v.note;v.target=clamp(note,-24,156);v.curve=event.curve??1;
@@ -162,7 +166,20 @@ export class VoiceEngine extends Module {
     v.glide=v.glideTotal=event.glideSteps===undefined?Math.max(0,Math.round(seconds*this.fs)):0;
     if(!v.glide&&!v.glideSteps)v.note=v.target;
   }
-  onEvent(e){if(e.type==='noteOn'||e.type==='trigger')this.noteOn(e);else if(e.type==='noteOff')this.noteOff(e);else if(e.type==='glide'&&Number.isFinite(e.note)){for(const v of this.voices)if(v.active&&v.id===e.id)this.glideVoice(v,e.note,clamp(Number.isFinite(e.seconds)?e.seconds:.055,0,30),e);}else if(e.type==='allNotesOff'){for(const v of this.voices){v.env.off();v.fenv.off();}}else super.onEvent(e);}
+  allowsVoiceTransition(){return true;}
+  transition(e) {
+    const v=this.allowsVoiceTransition()&&this.voices.find(v=>v.active&&!v.choke&&v.env.stage!==4&&v.id===e.fromId);
+    if(!v){this.noteOn(e);return;}
+    const from=v.note+v.renderedBend, gain=v.renderedGain;
+    v.id=e.id;
+    v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);
+    this.articulation(v,e);
+    v.note=from;
+    v.velocityFrom=gain;
+    v.velocityRamp=this.glideGainFrames;
+    this.glideVoice(v,e.note,0,e);
+  }
+  onEvent(e){if(e.type==='noteOn'||e.type==='trigger')this.noteOn(e);else if(e.type==='noteTransition')this.transition(e);else if(e.type==='noteOff')this.noteOff(e);else if(e.type==='glide'&&Number.isFinite(e.note)){for(const v of this.voices)if(v.active&&v.id===e.id)this.glideVoice(v,e.note,clamp(Number.isFinite(e.seconds)?e.seconds:.055,0,30),e);}else if(e.type==='allNotesOff'){for(const v of this.voices){v.env.off();v.fenv.off();}}else super.onEvent(e);}
   voice(v){return 0;}
   tick(){let l=0,r=0;for(const v of this.voices){if(!v.active)continue;if(v.glideSteps || v.glide>0){
       const t=v.glideSteps?Math.min(1,(v.glideElapsed+=1/this.stepFrames)/v.glideSteps):1-(--v.glide)/v.glideTotal;
@@ -171,11 +188,13 @@ export class VoiceEngine extends Module {
     }
     const progress=v.duration?Math.min(1,(v.ageSteps+=1/this.stepFrames)/v.duration):0;
     const base=v.note;
-    v.note+=v.bend*lerp(progress,smoothstep(progress),v.curve);
-    const expression=lerp(1,v.expression,progress);
-    let s=this.voice(v)*expression;
+    v.renderedBend=v.bend*lerp(progress,smoothstep(progress),v.curve);
+    v.note+=v.renderedBend;
+    const targetGain=v.velocity*lerp(1,v.expression,progress);
+    v.renderedGain=v.velocityRamp?lerp(targetGain,v.velocityFrom,v.velocityRamp--/this.glideGainFrames):targetGain;
+    const s=this.voice(v);
     v.note=base;let a=1;if(v.choke){a=v.choke/v.chokeTotal;if(!--v.choke)v.active=false;}
-    const mono=s*a*v.velocity;let x=mono*(1-v.pan),y=mono*(1+v.pan);if(v.side){const side=v.side*expression*a*v.velocity;x-=side;y+=side;}if(v.fade){const f=v.fade/Math.max(1,Math.round(.003*this.fs));x=x*(1-f)+v.fadeL*f;y=y*(1-f)+v.fadeR*f;v.fade--;}
+    const mono=s*a*v.renderedGain;let x=mono*(1-v.pan),y=mono*(1+v.pan);if(v.side){const side=v.side*a*v.renderedGain;x-=side;y+=side;}if(v.fade){const f=v.fade/Math.max(1,Math.round(.003*this.fs));x=x*(1-f)+v.fadeL*f;y=y*(1-f)+v.fadeR*f;v.fade--;}
     v.lastL=x;v.lastR=y;v.level=Math.max(Math.abs(x),v.level*.998);l+=x;r+=y;v.t+=1/this.fs;
   }const g=db(this.p.level);this.l=l*g;this.r=r*g;}
   phase(v,index,f){const p=v.phase[index];v.phase[index]=wrap(p+clamp(f,0,this.fs*.45)/this.fs);return p;}
@@ -191,6 +210,7 @@ export class MonoEngine extends VoiceEngine {
   constructor(id,schema,poly=1){super(id,schema,poly);}
   voiceAllocate(){this.held=Array.from({length:32},()=>({id:null,note:0,velocity:0,accent:false}));this.heldCount=0;}
   voiceReset(){this.heldCount=0;}
+  allowsVoiceTransition(){return false;}
   noteOn(e){const id=e.id??e.note??60,note=Number.isFinite(e.note)?e.note:60,velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);let k=this.heldCount;
     for(let i=0;i<k;i++)if(this.held[i].id===id){for(let j=i;j<k-1;j++)Object.assign(this.held[j],this.held[j+1]);k--;break;}
     if(k===32){for(let j=0;j<31;j++)Object.assign(this.held[j],this.held[j+1]);k--;}

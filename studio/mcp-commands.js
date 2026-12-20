@@ -1,4 +1,5 @@
 import { extraOperation, removeTracks } from './mcp-project-ops.js'
+import { removeNote } from './voice-leading.js'
 import { applyNexusAlgorithm, applyNexusPreset } from './nexus.js'
 import { nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
 import { algorithms as nexusAlgorithms } from '../dsp/src/instruments/nexus-graph.js'
@@ -111,10 +112,15 @@ export async function editProject(current,args) {
   const assign=(dest,source,keys)=>{
     for(const key of keys)if(own(source,key))dest[key]=source[key]
   }
+  const noteArticulation=['velocity','slide','glide','bend','curve','expression','accent','detune']
+  const assignGlideSource=(n,a)=>{
+    if(own(a,'glideFrom'))n.glideFrom=a.glideFrom===null?null:resolve(a.glideFrom)
+  }
   const readNote=a=>{
     check(a&&numeric(a.start,0,32-1/64)&&integer(a.note,12,119)&&numeric(a.duration,1/64,32),'Invalid note')
     const n=newNote(a.start,a.note,a.duration)
-    assign(n,a,['velocity','slide','glide','bend','curve','expression','accent','detune'])
+    assign(n,a,noteArticulation)
+    assignGlideSource(n,a)
     return n
   }
   const editStep=(pattern,a)=>{
@@ -237,8 +243,11 @@ export async function editProject(current,args) {
         check(isSynth(t),'Not a synth')
         const notes=bank(t,a.pattern), i=notes.findIndex(n=>n.id===resolve(a.id))
         check(i>=0,'Unknown note')
-        if(a.remove)notes.splice(i,1)
-        else assign(notes[i],a,['start','note','duration','velocity','slide','glide','bend','curve','expression','accent','detune'])
+        if(a.remove)removeNote(notes,i)
+        else {
+          assign(notes[i],a,['start','note','duration',...noteArticulation])
+          assignGlideSource(notes[i],a)
+        }
         break
       }
       case 'add_clip': {

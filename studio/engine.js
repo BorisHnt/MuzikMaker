@@ -3,9 +3,10 @@ import { Automation } from './automation.js'
 import { isSynth } from './project.js'
 import { createModule } from '../dsp/src/index.js'
 import { db, smoothCoef } from '../dsp/src/core.js'
+import { curvedProgress, defaultChordGlide, forwardLinks, isPolyphonic, matchVoices, touches } from './voice-leading.js'
 
 const stereo = () => [new Float32Array(128), new Float32Array(128)]
-const order = (a,b) => a.offset-b.offset
+const order = (a,b) => a.offset-b.offset||(a.priority??0)-(b.priority??0)
 
 // The transport lives on the audio thread. Position is a fractional sample count
 // so tempo changes preserve musical phase and rounding never accumulates per beat.
@@ -59,10 +60,13 @@ export class Engine {
       row.track = t
       row.timeline=song?.[r]
       if(isSynth(t)) {
+        row.polyphonic=isPolyphonic(t)
+        row.glideLinks=row.polyphonic?t.patterns.map(notes=>notes&&forwardLinks(notes)):null
         row.score=t.patterns.map(notes=>{
           if(!notes)return null
           const steps=Array.from({length:32},()=>[])
           for(const note of notes) steps[Math.floor(note.start)].push(note)
+          for(const step of steps)step.sort((a,b)=>a.start-b.start)
           return steps
         })
         // Release deleted notes, even when a pattern is cleared mid-playback.
@@ -127,24 +131,58 @@ export class Engine {
     }
     // When entering a trimmed phrase, sound notes already held at its new start.
     const notes=chase?row.track.patterns[pattern]:row.score[pattern][n]
+    const period=clip?.period??p.length
+    let group
     for(const s of notes) {
-      if(chase&&(s.start>=n||s.start+s.duration<=n))continue
+      const destination=row.glideLinks?.[pattern]?.get(s.id)
+      const linked=destination?.start<period&&destination.start-n<remaining
+      const finish=linked?destination.start:s.start+Math.min(s.duration,period)
+      if(chase&&(s.start>=n||finish<=n))continue
       const start=chase?index:index-n+s.start
       const at=warp(start)
       const offset=Math.round(at*this.duration-this.frame)
       if(offset<0 || offset>=128)continue
-      const id=++this.noteId
-      const end=warp(Math.min(start+Math.min(s.duration-(chase?n-s.start:0),clip?.period??p.length),index+remaining))
+      const end=warp(Math.min(index-n+finish,index+remaining))
       const note=Math.max(0,Math.min(127,s.note+s.detune+(clip?.transpose??0)))
-      const previous=s.slide && row.pending.find(h=>Math.abs(h.end-at)<1e-6)
-      const params=row.track.params
-      const monoVoice=params.schemaVersion===2&&params.voiceMode>0
-      const glide=previous && !('legato' in params)&&!monoVoice
-      row.events.push({type:'noteOn',offset,id,note:glide?previous.note:note,
-        velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.accent?1.18:1)),accent:s.accent,slide:s.slide||undefined,
-        glideSteps:s.glide,curve:s.curve,expression:s.expression,bend:s.bend,duration:end-at})
-      if(glide)row.events.push({type:'glide',id,note,offset,seconds:.055,glideSteps:s.glide,curve:s.curve})
-      row.pending.push({id,end,pattern,clip:clip?.id,start:Math.floor(s.start),source:s.id,note:note+(s.bend||0)})
+      if(group&&group.at!==at) {
+        this.scheduleChord(row,group,pattern,clip,chase)
+        group=null
+      }
+      group??={at,offset,notes:[]}
+      group.notes.push({s,end,note})
+    }
+    if(group)this.scheduleChord(row,group,pattern,clip,chase)
+  }
+
+  scheduleChord(row,{at,offset,notes},pattern,clip,chase) {
+    let links
+    if(row.polyphonic&&!chase&&notes.some(({s})=>s.slide)) {
+      const sources=row.pending.filter(h=>touches(h.end,at)).map(h=>({id:h.source,pitch:h.endPitch,voice:h.id}))
+      const destinations=notes.filter(({s})=>s.slide).map(({s,note})=>({id:s.id,pitch:note,glideFrom:s.glideFrom}))
+      links=matchVoices(sources,destinations)
+    }
+    for (const {s,end,note} of notes) {
+      const id=++this.noteId, from=links?.get(s.id)
+      const duration=end-at, glide=s.glide??defaultChordGlide
+      const event={
+        type:from?'noteTransition':'noteOn',offset,id,note,
+        velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.accent?1.18:1)),
+        accent:s.accent,slide:s.slide||undefined,glideSteps:s.glide,
+        curve:s.curve,expression:s.expression,bend:s.bend,duration
+      }
+      if(row.polyphonic) {
+        event.priority=from?1:3
+        event.preferRelease=true
+      }
+      if(from) {
+        event.fromId=from.voice
+        event.glideSteps=glide
+      }
+      row.events.push(event)
+      const endPitch=from&&glide>duration
+        ?from.pitch+(note-from.pitch)*curvedProgress(duration/glide,s.curve??1)
+        :note
+      row.pending.push({id,end,pattern,clip:clip?.id,start:Math.floor(s.start),source:s.id,endPitch:endPitch+(s.bend||0)})
     }
   }
 
@@ -197,13 +235,13 @@ export class Engine {
         // Include shuffled ratchets from earlier steps and advanced hits across a loop.
         for(let i=first;i<=last;i++) this.schedule(row,i)
       }
-      // At a shared boundary, start the next note before releasing the old ID.
-      // Mono engines can then glide without retriggering their envelopes.
+      // Reassign poly voices before releasing old IDs and allocate new voices last.
+      // Mono note-ons keep their original ordering for last-note priority.
       for(let j=row.pending.length-1;j>=0;j--) {
         const h=row.pending[j]
         const offset=playing?Math.max(0,Math.round(h.end*this.duration-this.frame)):0
         if(offset<128) {
-          row.events.push({type:'noteOff',offset,id:h.id})
+          row.events.push({type:'noteOff',offset,id:h.id,priority:row.polyphonic?2:0})
           row.pending.splice(j,1)
         }
       }
