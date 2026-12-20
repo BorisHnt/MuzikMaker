@@ -189,7 +189,9 @@ function wire(panel,u,project,name,open) {
     const special={'ld-fold':[3,650,8,42,26],'room-fold':[3,650,8,42,26],ferrum:[4,644,4,46,26],
       'vector-ld1':[6,640,6,65,25],'prisma-room':[4,650,8,42,26],'dither-bx8':[5,610,6,82,26]}
     const [light,x,y,w,h]=special[name]||[4,687,5,47,28]
-    button('fold',[0,0,x,36],(open?'Collapse ':'Expand ')+info.name).setAttribute('aria-expanded',open)
+    const header=button('fold',[0,0,x,36],(open?'Collapse ':'Expand ')+info.name)
+    header.setAttribute('aria-expanded',open)
+    if(panel.closest('article').querySelector('.fx-grip'))header.title+=' · Drag to reorder · Alt + arrows to move'
     button('bypass',[x,y,w,h],'Bypass '+info.name,!enabled)
     if(x+w<710)button('fold',[x+w,0,746-x-w,36],open?'Collapse':'Expand')
     if(!enabled) {

@@ -4,6 +4,7 @@ import { keys, root, newNote, putNote, editRoll, quantize } from './piano.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
 import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
+import { bindEffectOrder, moveEffect } from './fx-order.js'
 import { Audio } from './audio.js'
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
@@ -15,6 +16,7 @@ let p = demo(), playing=false, armed=false, position=0, timer
 const ui = {view:'sequencer',row:1,step:12,slot:0,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
 const editProject=()=>editing(p,ui)
 const undo=[], redo=[]
+const cancelEffectDrag=bindEffectOrder(main,()=>p,commit)
 let last, badSave=false
 try {
   const saved = localStorage.getItem(key)
@@ -70,6 +72,7 @@ function navigate(view) {
 }
 
 function render() {
+  cancelEffectDrag()
   ui.row=Math.min(p.tracks.length-1,ui.row)
   ui.step=Math.min(p.length-1,ui.step)
   ui.slot=Math.min(p.tracks[0].clips.length-1,ui.slot)
@@ -285,7 +288,7 @@ main.oncontextmenu=e=>{
   if(pad) {e.preventDefault(); selectStep(pad,false)}
 }
 main.onpointerdown=e=>{
-  if(e.button!==0)return
+  if(e.button!==0||e.target.closest('[data-fx]'))return
   if(e.target.closest('.plot'))return drawLane(e,p,ui,commit,notify)
   const r=rowIndex(e.target),t=p.tracks[r]
   if(!t || !isSynth(t))return
@@ -463,8 +466,10 @@ main.onclick=e=>{
       }
       break
     case 'up':case 'down': {
+      const target=i+(act==='up'?-1:1)
+      if(fx){moveEffect(t,i,target);break}
       const current=p.tracks[ui.row]
-      list.splice(i+(act==='up'?-1:1),0,list.splice(i,1)[0])
+      list.splice(target,0,list.splice(i,1)[0])
       ui.row=p.tracks.indexOf(current)
       break
     }
@@ -476,7 +481,7 @@ main.onclick=e=>{
       break
     case 'shorten': if(t.clips.length>1)for(const row of p.tracks)row.clips.pop(); break
     case 'rack': ui.row=r; if(fx)ui.open.add(fx.id); navigate('rack')
-      return main.querySelector('[data-row="'+r+'"]').scrollIntoView({block:'center'})
+      return main.querySelector('[data-row="'+r+'"]'+(fx?' [data-fx="'+index+'"]':'')).scrollIntoView({block:'center'})
     case 'mix': return navigate('mixer')
   }
   commit()

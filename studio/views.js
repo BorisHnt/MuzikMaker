@@ -100,6 +100,7 @@ function rack(p,ui) {
     const expanded=!fx||ui.open.has(u.id)
     const tools=ui.tools===u.id
     return `<section class="module ${fx?'fx':'instrument'}" ${fx?'data-fx="'+i+'"':''}>
+      ${fx&&t.fx.length>1?'<span class="fx-grip" title="Drag to reorder effects" aria-hidden="true"></span>':''}
       <div class="panel" data-unit="${u.id}" data-type="${u.type}" data-open="${expanded}" aria-label="${model(u)}"></div>
       <button class="more" data-act="tools" title="Settings · Right-click panel" aria-expanded="${tools}" aria-label="Settings for ${model(u)}">⋮</button>
       ${!fx&&isSynth(t)?`<div class="keys-bar">
@@ -123,7 +124,7 @@ function rack(p,ui) {
       ${t.fx.map((_,i)=>panel(t,r,i)).join('')}
       <button class="addfx" data-act="fx" title="Add effect to ${name(t)}">+ FX</button>
     </article>`).join('')+
-    '<button class="add-drum" data-act="add">+　Add instrument</button><small class="rack-help">Right-click a module for settings and effects　·　Double-click a control to reset</small>'
+    '<button class="add-drum" data-act="add">+　Add instrument</button><small class="rack-help">Drag FX headers to reorder　·　Right-click for settings　·　Double-click a control to reset</small>'
 }
 
 function miniature(t,c,length) {
@@ -167,10 +168,10 @@ function mixer(p) {
 }
 
 function routing(p) {
-  return heading('Routing','Automatic signal flow',mode(p)) + p.tracks.map((t,r)=>
-    `<div class="route" data-row="${r}" style="${color(t)}"><button data-act="rack">${name(t)}</button>
-    ${t.fx.map((f,i)=>`→ <button data-fx="${i}" data-act="rack" class="${f.params.bypass?'off':''}">${model(f)}${f.source?' ← '+name(p.tracks.find(x=>x.id===f.source)):''}</button>`).join('')}
-    → <button data-act="mix">Channel ${r+1}</button></div>`).join('')+
+  return heading('Routing','Drag effects to reorder · Click to open in rack · Alt + arrows to move',mode(p)) + p.tracks.map((t,r)=>
+    `<div class="route ${t.fx.length>1?'reorderable':''}" data-row="${r}" style="${color(t)}"><button data-act="rack">${name(t)}</button>
+    ${t.fx.map((f,i)=>`<button data-fx="${i}" data-act="rack" title="${t.fx.length>1?'Drag to reorder · ':''}Open ${model(f)} in rack" class="${f.params.bypass?'off':''}">${model(f)}${f.source?' ← '+name(p.tracks.find(x=>x.id===f.source)):''}</button>`).join('')}
+    <button data-act="mix">Channel ${r+1}</button></div>`).join('')+
     '<div class="route">All channels → Master → Vector LD-1 → Stereo out</div>'
 }
 
