@@ -1,0 +1,27 @@
+import { tools } from './contract.js'
+import { json,body } from './auth.js'
+const versions=['2025-11-25','2025-06-18','2025-03-26']
+const envelope=(id,result)=>json({jsonrpc:'2.0',id,result})
+const error=(id,code,message,status=200)=>json({jsonrpc:'2.0',id,error:{code,message}},status)
+const toolResult=(value,isError=false)=>({content:[{type:'text',text:JSON.stringify(value)}],...(isError?{isError:true}:{})})
+export async function protocol(request,bridge) {
+  if(request.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST','Cache-Control':'no-store'}})
+  let m
+  try{m=JSON.parse(await body(request,131072))}catch{return error(null,-32700,'Invalid JSON or body too large',400)}
+  if(!m||Array.isArray(m)||m.jsonrpc!=='2.0'||typeof m.method!=='string')return error(null,-32600,'Invalid request',400)
+  const id=m.id
+  if(id===undefined)return new Response(null,{status:202})
+  if(typeof id!=='string'&&typeof id!=='number')return error(null,-32600,'Invalid request ID',400)
+  if(m.method==='initialize')return envelope(id,{protocolVersion:versions.includes(m.params?.protocolVersion)?m.params.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'MuzikMaker',version:'0.1.0'},instructions:'Operate on the owner-authorized live studio. Call studio_status and get_project before modifying a project. No audio files are transferred. Edits are undoable and never retried automatically.'})
+  if(m.method==='ping')return envelope(id,{})
+  if(m.method==='tools/list')return envelope(id,{tools})
+  if(m.method==='tools/call') {
+    const {name,arguments:args={}}=m.params||{}
+    if(!tools.some(t=>t.name===name)||!args||typeof args!=='object'||Array.isArray(args))return error(id,-32602,'Unknown tool or invalid arguments')
+    try {
+      const result=name==='studio_status'?await bridge.status():await bridge.callStudio(name,args)
+      return envelope(id,toolResult(result))
+    }catch(e){return envelope(id,toolResult({error:e.message||'Studio unavailable'},true))}
+  }
+  return error(id,-32601,'Method not found')
+}

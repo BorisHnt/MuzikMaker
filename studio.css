@@ -310,3 +310,6 @@ article{position:relative;margin-bottom:18px}
 .automation>small{font-size:10px;margin-top:8px}
 dialog section{max-height:68vh;overflow:auto;scrollbar-width:thin}
 dialog section button{flex-shrink:0}
+
+/* Persistent MCP connection */
+#mcp-status{color:#a7afad;white-space:nowrap} #mcp-status[data-connected=true]{color:#79cfb7;border-color:#79cfb7} #mcp-pair section{display:grid;gap:12px;padding:16px} #mcp-pair label{display:grid;gap:7px} #mcp-pair input{width:100%;padding:8px;color:inherit;background:#141a1b;border:1px solid #536e64} #mcp-pair output{color:#79cfb7;max-width:380px;white-space:normal}

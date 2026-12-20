@@ -1,3 +1,5 @@
+import { connectMCP } from './mcp-client.js'
+import { editProject as remoteEdit, projectInfo, catalogInfo } from './mcp-commands.js'
 import { editing, unlinkClip, demo, validate, instruments, isSynth, synths, track, patterns, modules, makeModule, emptyStep, uid } from './project.js'
 import { views, format } from './views.js'
 import { keys, root, newNote, putNote, editRoll, quantize } from './piano.js'
@@ -575,7 +577,7 @@ main.onchange=e=>{
   commit(prop==='length'||prop==='division')
 }
 document.addEventListener('keydown',e=>{
-  if(dialog.open||e.repeat)return
+  if(dialog.open||document.querySelector('#mcp-pair').open||e.repeat)return
   if(e.key==='Escape'){transport(false,true);return}
   if(e.target.type==='number'||e.target.tagName==='SELECT')return
   if(e.ctrlKey||e.metaKey) {
@@ -628,3 +630,30 @@ $('#wav').onclick=()=>{
 }
 render()
 if(badSave)notify('Local project unavailable · Demo loaded')
+
+// MCP uses the same validated project state and undo/AudioWorklet path as the GUI.
+connectMCP(async (name,args)=>{
+  if(name==='list_modules')return catalogInfo()
+  if(name==='get_project')return projectInfo(structuredClone(p),args)
+  if(name==='edit_project'){
+    const original=p, before=JSON.stringify(p)
+    const next=await remoteEdit(p,args)
+    if(p!==original||JSON.stringify(p)!==before)throw Error('Project changed during edit; reread it')
+    if(args.operations.some(a=>a.op==='set_play_mode')){armed=false;transport(playing)}
+    p=next.project
+    ui.note=null
+    commit()
+    notify('MCP · Project updated')
+    return {revision:next.revision,applied:args.operations.length,created:next.results}
+  }
+  if(name==='transport'){
+    if(args.action==='stop')transport(false,true)
+    else if(args.action==='pause')transport(false)
+    else if(args.action==='play'){
+      if(audio.context?.state!=='running')throw Error('Click Audio on in MuzikMaker first')
+      transport(true)
+    }else throw Error('Invalid transport action')
+    return {playing,position}
+  }
+  throw Error('Unsupported MCP tool')
+})

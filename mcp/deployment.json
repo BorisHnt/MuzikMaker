@@ -1,0 +1,12 @@
+{
+  "worker": "muzikmaker-mcp",
+  "main_module": "worker.js",
+  "compatibility_date": "2026-12-20",
+  "bindings": [
+    {"type":"durable_object_namespace","name":"STUDIO","class_name":"StudioBridge"},
+    {"type":"plain_text","name":"PUBLIC_ORIGIN","text":"https://muzikmaker-mcp.boris-hanicotte.workers.dev"}
+  ],
+  "migrations": {"new_tag":"v1","new_sqlite_classes":["StudioBridge"]},
+  "observability": {"enabled":true,"head_sampling_rate":0.1,"logs":{"enabled":true,"invocation_logs":false},"traces":{"enabled":true,"head_sampling_rate":0.1}},
+  "required_secret":"OWNER_KEY"
+}

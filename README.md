@@ -60,7 +60,7 @@ Export WAV produit une passe du mode actif en PCM stéréo 16 bits à 48 kHz, li
 
 ## Développement
 
-`npm test` lance les tests DSP d'origine et les tests du studio. Le serveur ne reçoit aucune donnée musicale.
+`npm test` lance les tests DSP d'origine et les tests du studio. Le serveur Node local ne reçoit aucune donnée musicale. Le MCP facultatif transmet uniquement les commandes et données de projet demandées au Worker authentifié.
 
 - `studio/project.js` définit le schéma versionné, la boucle de départ et la validation à l'import.
 - `studio/engine.js` calcule le séquençage et le mix par blocs de 128 échantillons. Le processeur AudioWorklet et le rendu WAV dans un Worker partagent ce moteur.
@@ -69,4 +69,8 @@ Export WAV produit une passe du mode actif en PCM stéréo 16 bits à 48 kHz, li
 - `studio/panels/` contient les façades vectorielles Penpot. Les attributs `data-layer` associent les calques aux commandes de `studio/panels.js` et aux tracés de `studio/displays.js`. Les polices et leurs licences sont dans `fonts/`.
 - `dsp/` reprend les sources, exemples de code, tests et [notes de MuzikMaker DSP v0.1](dsp/README.md). Les fichiers générés de l'archive et son manifeste npm ne sont pas inclus. Le clap CL-4 accepte désormais une à huit impulsions. Les projets antérieurs conservent les quatre impulsions d’origine.
 
-L'interface expose les six percussions, cinq synthés et dix effets en série, avec 16 pistes, huit effets par piste, 32 pas par pattern et 64 colonnes au maximum. Ces limites de projet ne garantissent pas la lecture en temps réel sur toute machine. Le prototype ParallelFX reste dans les sources DSP. Son interface, les clips audio, Warp, les fonctions Fluid avancées et MCP restent à développer.
+L'interface expose les six percussions, cinq synthés et dix effets en série, avec 16 pistes, huit effets par piste, 32 pas par pattern et 64 colonnes au maximum. Ces limites de projet ne garantissent pas la lecture en temps réel sur toute machine. Le prototype ParallelFX reste dans les sources DSP. Son interface, les clips audio, Warp et les fonctions Fluid avancées restent à développer. Le MCP v0.1 est disponible après appairage.
+
+## MCP (pilotage IA)
+
+Le studio dispose d'une connexion MCP persistante via un Worker Cloudflare. Le bouton MCP dans le pied de page permet un appairage unique et une reconnexion automatique. Les projets restent dans le navigateur. Voir [installation, commandes et architecture MCP](mcp/README.md).

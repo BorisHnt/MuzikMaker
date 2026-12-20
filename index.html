@@ -29,6 +29,7 @@
       <button id="undo" title="Undo (Ctrl Z)">↶ Undo</button>
       <button id="redo" title="Redo (Ctrl Shift Z)">↷ Redo</button>
       <span id="save">Local project</span>
+      <button id="mcp-status" data-connected="false" title="Connect MuzikMaker MCP">MCP · OFF</button>
       <button id="load">Open</button>
       <input id="file" hidden type="file" accept=".json">
       <button id="download">Save as</button>
@@ -36,6 +37,16 @@
     </footer>
     <div id="notice" role="status" hidden></div>
     <dialog><form method="dialog"><h2></h2><button aria-label="Close">×</button></form><section></section></dialog>
+    <dialog id="mcp-pair">
+      <form method="dialog"><h2>MuzikMaker MCP</h2><button aria-label="Close">×</button></form>
+      <section>
+        <p>One-time pairing. Your browser reconnects automatically; your project stays local.</p>
+        <label>Owner key <input type="password" maxlength="256" autocomplete="current-password"></label>
+        <button id="mcp-connect">Connect</button>
+        <button id="mcp-forget">Forget browser connection</button>
+        <output role="status"></output>
+      </section>
+    </dialog>
   </div>
 </body>
 </html>
