@@ -242,6 +242,32 @@ test('MCP sets a 64-bar MIDI cycle, links multiple targets and reads a window wi
   ])
 })
 
+test('MCP publishes both split operations and makes new fragments independently editable',async()=>{
+  const list=await (await protocol(post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'}),bridge)).json()
+  const supported=list.result.tools.find(t=>t.name==='edit_project').inputSchema.properties.operations.items.oneOf
+  for(const name of ['split_clip','split_clips','split_notes']) {
+    assert.ok(supported.some(operation=>operation.properties.op.const===name))
+  }
+  const p=demo(),{revision}=await projectInfo(p)
+  const {project,results}=await editProject(p,{revision,operations:[
+    {op:'add_track',type:'atlas-s2',alias:'pad'},
+    {op:'add_note',track:'pad',pattern:0,start:2,duration:8,note:60,alias:'note'},
+    {op:'split_notes',track:'pad',pattern:0,ids:['note'],at:5.5,alias:'right'},
+    {op:'edit_note',track:'pad',pattern:0,id:'right',note:65},
+    {op:'add_clip',track:'pad',pattern:0,start:1,length:14,period:12,offset:2,alias:'first'},
+    {op:'add_clip',track:'pad',pattern:0,start:16,length:12,period:12,alias:'later'},
+    {op:'split_clips',clips:['first','later'],at:8}
+  ]})
+  const t=project.tracks.at(-1),[left,right,later]=t.clips
+  assert.deepEqual(t.clips.map(c=>[c.start,c.length,c.offset]),[[1,7,2],[8,7,9],[16,12,0]])
+  assert.equal(left.pattern,later.pattern)
+  assert.notEqual(left.pattern,right.pattern)
+  assert.equal(results.find(r=>r.op==='split_clips').id,right.id)
+  assert.deepEqual(t.patterns[left.pattern].map(n=>[n.start,n.duration,n.note]),[[2,3.5,60],[5.5,4.5,65]])
+  assert.deepEqual(t.patterns[right.pattern].map(n=>[n.start,n.duration,n.note]),[[2,3.5,60],[5.5,4.5,65]])
+  assert.notEqual(t.patterns[left.pattern][0].id,t.patterns[right.pattern][0].id)
+})
+
 test('MCP merges selected MIDI clips and returns a usable alias for the result',async()=>{
   const p=demo(), {revision}=await projectInfo(p)
   const {project,results}=await editProject(p,{revision,operations:[

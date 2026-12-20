@@ -58,6 +58,8 @@
 .clip [data-edge=right]{right:0}
 .clip [data-edge]:hover{background:#ffffff45}
 .timeline .clip.focus{box-shadow:inset 0 0 0 1px var(--paper);border-color:var(--paper);background:color-mix(in srgb,var(--c) 32%,#111517)}
+.cutting-clips .clip,.cutting-clips .clip [data-edge]{cursor:crosshair}
+.clip-cut-line{position:absolute;height:55px;width:2px;background:#f4c888;z-index:4;pointer-events:none}
 .play-line{position:absolute;left:171px;top:22px;bottom:0;width:1px;background:#caffef;pointer-events:none;z-index:3;will-change:transform}
 .arr-ghost{position:absolute;top:3px;bottom:3px;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 85%,#13191a);color:#101718;pointer-events:none;z-index:2;border-radius:3px;overflow:hidden;white-space:nowrap;text-indent:3px}
 .arr-ghost.invalid{background:#e58287bd;border-color:#ffc4c4}

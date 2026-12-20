@@ -1,5 +1,5 @@
 import { MAX_MIDI_NOTES } from './timeline.js'
-import { filterGlideLinks, renewNoteIds } from './voice-leading.js'
+import { filterGlideLinks, glideSources, renewNoteIds, replaceGlideSources } from './voice-leading.js'
 
 export function selectedNotes(notes,ui,length) {
   const ids=ui.noteIds?.has(ui.note)?ui.noteIds:new Set([ui.note])
@@ -61,6 +61,37 @@ export function pasteNotes(destination,clipboard,start,length) {
   renewNoteIds(copies)
   destination.push(...copies)
   return copies
+}
+
+export function canSplitNote(note,at,length) {
+  return Number.isFinite(at)&&at>=note.start+minDuration&&at<=note.start+note.duration-minDuration&&at<=length-minDuration
+}
+
+export function splitNotes(notes,selection,at,length) {
+  const cuts=selection.filter(note=>canSplitNote(note,at,length))
+  if(!cuts.length)throw Error('Choose a position inside a selected note to split')
+  if(notes.length+cuts.length>MAX_MIDI_NOTES)throw Error(`Maximum ${MAX_MIDI_NOTES} notes per pattern`)
+  const occupied=occupiedNotePositions(notes)
+  const right=cuts.map(note=>{
+    const piece={...note,id:crypto.randomUUID(),start:at,duration:note.start+note.duration-at,slide:false}
+    replaceGlideSources(piece,[])
+    delete piece.preRoll
+    return piece
+  })
+  if(right.some(n=>occupied.has(position(n)))||new Set(right.map(position)).size!==right.length)
+    throw Error('A note already has the same pitch and start. Choose another split position.')
+  const movedSources=new Map(cuts.map((note,i)=>[note.id,{note,newId:right[i].id}]))
+  for(const note of notes) {
+    const sources=glideSources(note)
+    if(!sources.some(id=>movedSources.has(id)))continue
+    replaceGlideSources(note,sources.map(id=>{
+      const cut=movedSources.get(id)
+      return cut&&(note.start>at||note.start<=cut.note.start)?cut.newId:id
+    }))
+  }
+  for(const note of cuts)note.duration=at-note.start
+  notes.push(...right)
+  return right
 }
 
 export function deleteSelectedNotes(destination,notes) {

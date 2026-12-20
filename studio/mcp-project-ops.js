@@ -1,8 +1,9 @@
 import { blankPattern, isSynth, modules, uid, MAX_TRACKS } from './project.js'
 import { MAX_MIDI_NOTES, MAX_MIDI_STEPS, MAX_PATTERNS, MAX_STEPS, endOf, sourcePeriod, ordered } from './timeline.js'
-import { duplicateClips, extend, fits, moveClips, selection, trim } from './clips.js'
+import { duplicateClips, extend, fits, moveClips, selection, splitClips, trim } from './clips.js'
 import { targets } from './automation.js'
 import { canLinkGlide, isPolyphonic, removeGlideLink, renewNoteIds, setGlideLink } from './voice-leading.js'
+import { splitNotes } from './piano-selection.js'
 import { mergeMidiClips } from './merge-midi.js'
 
 const check=(condition,message)=>{if(!condition)throw Error(message)}
@@ -184,6 +185,25 @@ export function extraOperation(p,a,{getTrack,getUnit,getClip,created,resolve,ban
       Object.assign(c,next)
       t.clips.sort(ordered)
       extend(p,end)
+      break
+    }
+    case 'split_clips': {
+      check(Array.isArray(a.clips)&&a.clips.length>=1&&a.clips.length<=64,'Choose 1–64 clips')
+      const ids=new Set(a.clips.map(resolve)),items=selection(p,ids)
+      check(items.length===ids.size&&ids.size===a.clips.length,'Unknown or duplicate clip')
+      check(integer(a.at,1,MAX_STEPS-1),'Invalid song step')
+      for(const right of splitClips(p,items,a.at))created(a,right.id)
+      break
+    }
+    case 'split_notes': {
+      const t=getTrack(a.track),length=a.length??sourcePeriod(p,t,a.pattern)
+      check(isSynth(t)&&integer(length,1,MAX_MIDI_STEPS),'Choose a MIDI track and a valid cycle length')
+      check(Array.isArray(a.ids)&&a.ids.length>=1&&a.ids.length<=256,'Choose 1–256 notes')
+      check(a.alias===undefined||a.ids.length===1,'An alias requires a single selected note')
+      const notes=bank(t,a.pattern),ids=new Set(a.ids.map(resolve))
+      const selected=notes.filter(n=>ids.has(n.id))
+      check(selected.length===a.ids.length,'Unknown or duplicate note')
+      for(const right of splitNotes(notes,selected,a.at,length))created(a,right.id)
       break
     }
     case 'edit_clip_group': {

@@ -58,6 +58,9 @@ Pour Morphogen BZ, `list_modules` expose les modes et les indices de presets. `g
 
 L’arrangeur accepte `add_clip`, `edit_clip` et `split_clip` en pas de séquenceur. Les clips se manipulent par UUID, ou par alias défini plus tôt dans le lot. `set_loop` règle la plage de boucle et `set_section` place un repère. `edit_note` modifie ou retire une note par UUID. `transport` accepte `seek` avec `step`.
 
+- `split_clip` coupe un clip à `at` en pas du morceau et peut donner un alias au clip de droite. `split_clips` prend un tableau `clips` et coupe les clips sélectionnés qui traversent `at`. Les IDs renvoyés correspondent aux nouveaux clips de droite.
+- `split_notes` prend `track`, `pattern`, `ids` et `at` en pas locaux au pattern. La position peut être fractionnaire. Les fragments de gauche gardent leur UUID et les nouveaux fragments de droite sont renvoyés dans `results`. Pour une seule note, `alias` permet de réutiliser le fragment de droite dans le même lot.
+
 Exemple : dans `edit_project`, fournir la révision retournée par get_project et les opérations suivantes :
 
 ```json

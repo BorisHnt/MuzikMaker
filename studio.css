@@ -249,6 +249,8 @@ article{position:relative;margin-bottom:18px}
 .glide-in.eligible{border-color:#f7d8ff;box-shadow:0 0 0 2px #d9ade454}
 .glide-in.hover{background:#f7d8ff;box-shadow:0 0 0 4px #d9ade454}
 #cursor{position:absolute;top:0;height:100%;width:2px;background:#76d6bc;pointer-events:none;z-index:2}
+.cutting-notes .event,.cutting-notes .event [data-note-edge]{cursor:crosshair}
+.note-cut-line{position:absolute;inset-block:0;width:2px;background:#f4c888;pointer-events:none;z-index:3}
 .note-insertion{position:absolute;top:0;height:100%;width:1px;background:#bdd897;opacity:.85;pointer-events:none;z-index:2}
 .note-marquee{position:absolute;border:1px solid #bdd897;background:#b8d98728;pointer-events:none;z-index:5}
 .velocities,.paper>.key-label:nth-last-child(2){position:sticky;bottom:0;background-color:#192020}

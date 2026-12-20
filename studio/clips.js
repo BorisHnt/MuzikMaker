@@ -1,5 +1,5 @@
 import { blankPattern, isSynth, uid } from './project.js'
-import { endOf, localStep, MAX_MIDI_BARS, MAX_PATTERNS, MAX_STEPS, ordered, patternName, sourcePeriod } from './timeline.js'
+import { endOf, MAX_MIDI_BARS, MAX_PATTERNS, MAX_STEPS, ordered, patternName, sourcePeriod } from './timeline.js'
 import { targets } from './automation.js'
 import { renewNoteIds } from './voice-leading.js'
 
@@ -88,13 +88,28 @@ export function trim(c,start,end) {
   return {...c,start,length:end-start,offset:(offset+c.period)%c.period}
 }
 
+export function canSplitClip(c,at) {
+  return Number.isInteger(at)&&c.start<at&&at<endOf(c)
+}
+
+export function splitClips(p,items,at) {
+  const splits=items.filter(({c})=>canSplitClip(c,at)).map(({row,c})=>{
+    const t=p.tracks[row]
+    const right={...trim(c,at,endOf(c)),id:uid()}
+    return {from:t,to:t,c,right}
+  })
+  if(!splits.length)throw Error('Choose a position inside a clip to split')
+  const copies=prepareCopies(p,splits)
+  return splits.map(({to,c,right},i)=>{
+    right.pattern=copies[i].pattern
+    c.length=at-c.start
+    to.clips.splice(to.clips.indexOf(c)+1,0,right)
+    return right
+  })
+}
+
 export function splitClip(p,t,c,at) {
-  if(at<=c.start||at>=endOf(c))throw Error('Place the playhead inside the clip to split')
-  const right={...c,id:uid(),start:at,length:endOf(c)-at,offset:localStep(c,at)}
-  unlinkClip(p,t,right)
-  c.length=at-c.start
-  t.clips.splice(t.clips.indexOf(c)+1,0,right)
-  return right
+  return splitClips(p,[{row:p.tracks.indexOf(t),c}],at)[0]
 }
 
 export function selection(p,ids) {

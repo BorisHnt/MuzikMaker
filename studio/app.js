@@ -10,7 +10,7 @@ import { bindTimeline } from './arrange-controls.js'
 import { byId, endOf, localStep, MAX_MIDI_NOTES, MAX_PATTERNS, midiPeriod, patternCount, patternName, patternSpan, upgrade } from './timeline.js'
 import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
 import { views, format } from './views.js'
-import { keys, root, newNote, putNote, editRoll, quantize, unlinkRollGlide } from './piano.js'
+import { keys, root, newNote, putNote, editRoll, mountNoteCut, quantize, unlinkRollGlide } from './piano.js'
 import { defaultChordGlide, glideSources, isPolyphonic, millisPerStep, newChordGlide, removeNote, renewNoteIds, replaceGlideSources, setGlideLink } from './voice-leading.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
 import { targets } from './automation.js'
@@ -20,7 +20,7 @@ import { Audio } from './audio.js'
 import { setMidiCycle } from './clips.js'
 import { mountPianoViewport, revealPianoPitch, savePianoScroll } from './piano-viewport.js'
 import { captureNotes, deleteSelectedNotes, noteCursor, pasteNotes, selectedNotes, selectNotes,
-  setNoteCursor } from './piano-selection.js'
+  setNoteCursor, splitNotes } from './piano-selection.js'
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
 const $ = s=>document.querySelector(s)
@@ -126,6 +126,7 @@ function render() {
   })
   timeline.mount()
   mountPianoViewport(main,ui)
+  mountNoteCut(main,editProject(),ui)
   for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
   if(ui.view==='rack') mountRack(main,p,panelDetails).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
@@ -420,6 +421,13 @@ function noteAction(action) {
     setNoteCursor(score,ui,notesEnd(notes))
     commit()
     notify(`Copied ${notes.length} ${notes.length===1?'note':'notes'} · Click the grid to place the paste position`)
+  }else if(action==='split') {
+    const at=noteCursor(score,ui)
+    if(at===null)return notify('Place the insertion line inside the notes to split')
+    try {
+      selectNotes(ui,splitNotes(list,notes,at,score.length))
+      commit()
+    }catch(error){notify(error.message)}
   }else if(action==='paste'||action==='duplicate') {
     const duplicate=action==='duplicate'
     const clipboard=duplicate?(notes.length?captureNotes(notes):null):ui.noteClipboard
@@ -459,7 +467,7 @@ main.onclick=e=>{
       commit()
       revealPianoPitch(main,ui.octaves[t.id])
       return
-    case 'select': case 'draw': case 'glide': ui.tool=act;break
+    case 'select': case 'draw': case 'splitNote': case 'glide': ui.tool=act;break
     case 'copyNotes': return noteAction('copy')
     case 'pasteNotes': return noteAction('paste')
     case 'delete': {
@@ -824,9 +832,10 @@ document.addEventListener('keydown',e=>{
   }
   const rollFocused=main.querySelector('.roll')&&(ui.view!=='arranger'||!ui.arrFocus)
   if(rollFocused&&(e.ctrlKey||e.metaKey)) {
-    const action={a:'all',c:'copy',v:'paste',d:'duplicate'}[e.key.toLowerCase()]
+    const action={a:'all',c:'copy',v:'paste',d:'duplicate',e:'split'}[e.key.toLowerCase()]
     if(action){e.preventDefault();noteAction(action);return}
   }
+  if(rollFocused&&e.key==='Escape'&&ui.tool==='splitNote'){ui.tool='select';commit();return}
   if(ui.view==='arranger'&&timeline.keydown(e)){e.preventDefault();return}
   if(e.key==='Escape'){transport(false,true);return}
   if(e.ctrlKey||e.metaKey) {

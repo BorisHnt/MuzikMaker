@@ -7,7 +7,7 @@ import { newNote, putNote } from './piano.js'
 import { Engine } from './engine.js'
 import { bounce } from './bounce.js'
 import { glideRoutes, glideSources, matchVoices, removeGlideLink, setGlideLink } from './voice-leading.js'
-import { captureNotes, editNoteGroup, notePositionClash, occupiedNotePositions, pasteNotes } from './piano-selection.js'
+import { captureNotes, editNoteGroup, notePositionClash, occupiedNotePositions, pasteNotes, splitNotes } from './piano-selection.js'
 
 const block=()=>[new Float32Array(128),new Float32Array(128)]
 
@@ -54,6 +54,28 @@ test('Resizing a selection keeps the opposite edges in place and retains a minim
   assert.deepEqual(right.map(n=>[n.start,n.duration]),[[2,5],[6,6]])
   const squeezed=editNoteGroup(notes,'left',4,0,12)
   assert.deepEqual(squeezed.map(n=>[n.duration,n.start+n.duration]),[[1/64,4],[1+1/64,9]])
+})
+
+test('Cutting notes keeps timing and redirects each outgoing glide from the appropriate piece',()=>{
+  const upstream=newNote(0,55),source=newNote(2,60,6),peer=newNote(1,48,7)
+  const early=newNote(4,64),late=newNote(10,67)
+  setGlideLink(upstream,source)
+  setGlideLink(source,early)
+  setGlideLink(source,late)
+  setGlideLink(peer,late)
+  const list=[upstream,source,peer,early,late]
+  const [right,peerRight]=splitNotes(list,[source,peer,early],5.25,16)
+  assert.deepEqual([source.start,source.duration,right.start,right.duration],[2,3.25,5.25,2.75])
+  assert.deepEqual(glideSources(source),[upstream.id])
+  assert.equal(right.slide,false)
+  assert.deepEqual(glideSources(early),[source.id])
+  assert.deepEqual(glideSources(late),[right.id,peerRight.id])
+  assert.equal(new Set(list.map(n=>n.id)).size,list.length)
+
+  const before=structuredClone(list)
+  assert.throws(()=>splitNotes(list,[source,right],5.25,16),/inside a selected note/)
+  assert.throws(()=>splitNotes(list,[source],3,3),/inside a selected note/)
+  assert.deepEqual(list,before)
 })
 
 function song(type) {

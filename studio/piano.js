@@ -2,7 +2,7 @@ import { automationView } from './lanes.js'
 import { synths, uid } from './project.js'
 import { MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_MIDI_STEPS, swingStep } from './timeline.js'
 import { baseRowHeight, pitchRows, topPitch } from './piano-viewport.js'
-import { editNoteGroup, noteCursor, notePositionClash, occupiedNotePositions, selectedNotes, selectNotes, setNoteCursor } from './piano-selection.js'
+import { canSplitNote, editNoteGroup, noteCursor, notePositionClash, occupiedNotePositions, selectedNotes, selectNotes, setNoteCursor, splitNotes } from './piano-selection.js'
 import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, glideSources, isPolyphonic, millisPerStep, newChordGlide,
   naturalEnd, removeGlideLink, removeNote, setGlideLink, touches } from './voice-leading.js'
 
@@ -152,11 +152,12 @@ export function piano(p,ui,name,model) {
       <button data-event="${s.id}" aria-pressed="${active}" class="event ${active?'selected':''} ${s.slide?'slide':''}" title="${pitch(s.note)} · ${s.duration}/${p.division} · ${s.velocity}" style="${style}"><span>${pitch(s.note)}</span><i data-note-edge="left" title="Resize start"></i><i data-note-edge="right" title="Resize end"></i></button>`
   }).join('')
   return `<div class="heading piano-title"><div><h2>Piano roll</h2><small>${name} / ${model}</small></div>
-    ${tool('select','Select')}${tool('draw','Draw')}${tool('glide','Glide')}
+    ${tool('select','Select')}${tool('draw','Draw')}${tool('splitNote','Cut notes')}${tool('glide','Glide')}
     <select data-piano="snap" aria-label="Snap">${[8,16,32,64,0].map(d=>`<option value="${d}" ${d===(ui.snap??p.division)?'selected':''}>${d?'Snap 1/'+d:'Free'}</option>`).join('')}</select>
     <select data-piano="scale" aria-label="Scale">${Object.entries(scales).map(([k,[title]])=>`<option value="${k}" ${k===ui.scale?'selected':''}>${title}</option>`).join('')}</select>
     <label>MIDI bars <input data-midi-bars type="number" min="1" max="${MAX_MIDI_BARS}" value="${Math.ceil(p.length/p.division)}"></label>
     ${p.length>p.division*2?`<label>Go to bar <input data-midi-jump type="number" min="1" max="${Math.ceil(p.length/p.division)}" value="1"></label>`:''}</div>
+    ${ui.tool==='splitNote'?'<small class="glide-help">Click inside a note to cut it. Select several notes before cutting to split them together.</small>':''}
     ${linkMode?'<small class="glide-help">Drag from a right dot to a left dot. Several notes can share a destination. Right-click a link to remove it.</small>':''}
     <div class="piano-zoom">
       <div class="piano-clipboard" role="group" aria-label="MIDI clipboard">
@@ -180,10 +181,10 @@ export function piano(p,ui,name,model) {
         <div class="key-label">NOTE<br>AUDITION</div>
         <div class="ticks">${seq(p.length,i=>`<span data-col="${i}">${i%p.division===0?`<b>${String(1+Math.floor(i/p.division)).padStart(2,'0')}</b>`:''}${i%(p.division/4)+1}</span>`)}</div>
         <div class="ivory">${seq(pitchRows,i=>`<button data-pitch="${top-i}" class="${pitch(top-i).includes('♯')?'black':''}">${pitch(top-i)}</button>`)}</div>
-        <div class="score${linkMode?' glide-mode':''}" data-top="${top}">
+        <div class="score${linkMode?' glide-mode':''}${ui.tool==='splitNote'?' cutting-notes':''}" data-top="${top}">
           ${seq(pitchRows,i=>`<div class="${allowed(ui,top-i)?'':'outside '}${(top-i)%12===0?'tonic':pitch(top-i).includes('♯')?'sharp':''}"></div>`)}
           ${notes}${linkMode?glideDiagram(visible,glides.branches,p.length,top):''}
-          ${insertion===null?'':`<i class="note-insertion" style="left:${insertion*100/p.length}%"></i>`}<i id="cursor" hidden></i>
+          ${insertion===null?'':`<i class="note-insertion" style="left:${insertion*100/p.length}%"></i>`}<i id="cursor" hidden></i><i class="note-cut-line" hidden></i>
         </div>
         ${ui.lane==='automation'?'':`<div class="key-label">${ui.lane==='pitch'?'PITCH':ui.lane==='expression'?'EXPR.':'VELOCITY'}<br>${ui.lane==='pitch'?'+12':ui.lane==='expression'?'100%':'127'}<br>${ui.lane==='pitch'?'0':'·'}<br>${ui.lane==='pitch'?'−12':'0'}</div>
         <div class="velocities">${visible.map(s=>{
@@ -335,6 +336,26 @@ function selectRectangle(e,grid,list,p,ui,snap,commit) {
   },options)
 }
 
+function noteCutAt(e,grid,p,ui) {
+  const rect=grid.getBoundingClientRect()
+  const snap=e.altKey?1/64:gridSize(p,ui)
+  return Math.round((e.clientX-rect.left)/rect.width*p.length/snap)*snap
+}
+
+export function mountNoteCut(main,p,ui) {
+  const grid=main.querySelector('.cutting-notes')
+  if(!grid)return
+  const marker=grid.querySelector('.note-cut-line'),notes=p.tracks[ui.row].patterns[p.pattern]
+  grid.onpointermove=e=>{
+    const el=e.target.closest('[data-event]')
+    const note=el&&notes.find(n=>n.id===el.dataset.event)
+    const at=noteCutAt(e,grid,p,ui)
+    marker.hidden=!note||!canSplitNote(note,at,p.length)
+    if(!marker.hidden)marker.style.left=at*100/p.length+'%'
+  }
+  grid.onpointerleave=()=>{marker.hidden=true}
+}
+
 // Keep the current gesture local until pointer-up, then commit a single undo entry.
 export function editRoll(e,p,ui,preview,commit,notify) {
   const grid=e.target.closest('.score')
@@ -344,6 +365,22 @@ export function editRoll(e,p,ui,preview,commit,notify) {
   const el=e.target.closest('[data-event]')
   const snap=Math.min(p.length,e.altKey?1/64:gridSize(p,ui))
   const old=list.find(n=>n.id===el?.dataset.event)
+  if(ui.tool==='splitNote') {
+    const at=noteCutAt(e,grid,p,ui)
+    if(!old) {
+      setNoteCursor(p,ui,at)
+      commit()
+      return
+    }
+    const selection=selectedNotes(list,ui,p.length)
+    try {
+      const pieces=splitNotes(list,selection.includes(old)?selection:[old],at,p.length)
+      selectNotes(ui,pieces)
+      setNoteCursor(p,ui,at)
+      commit()
+    }catch(error){notify(error.message)}
+    return
+  }
   if(e.shiftKey&&old) {
     const selection=selectedNotes(list,ui,p.length)
     if(selection.includes(old))selectNotes(ui,selection.filter(n=>n!==old))

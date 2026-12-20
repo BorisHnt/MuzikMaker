@@ -1,6 +1,6 @@
 import { dimensions } from './arranger.js'
 import { byId, endOf, MAX_STEPS, ordered, sourcePeriod } from './timeline.js'
-import { copySelection, pasteClips, duplicateClips, extend, fits, growMidiCycle, insertClip, moveClips, placements, rememberMidiCycle, selection, splitClip, trim, unlinkClip } from './clips.js'
+import { canSplitClip, copySelection, pasteClips, duplicateClips, extend, fits, growMidiCycle, insertClip, moveClips, placements, rememberMidiCycle, selection, splitClips, trim, unlinkClip } from './clips.js'
 import { mergeMidiClips } from './merge-midi.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -9,7 +9,7 @@ const snap=(x,unit)=>Math.round(x/unit)*unit
 const labelWidth=171
 
 export function bindTimeline(main,ui,project,commit,notify,seek,position) {
-  Object.assign(ui,{at:0,grid:4,selected:new Set(),wide:false,follow:true,arrFocus:true})
+  Object.assign(ui,{at:0,grid:4,selected:new Set(),wide:false,follow:true,arrFocus:true,cutClips:false})
   const $=s=>main.querySelector(s)
   let cancel,clipboard,previousClick,scroll=0,top=0
   function select(row,clips,open=true) {
@@ -56,7 +56,22 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
     }
     box.scrollLeft=scroll
     box.scrollTop=top
-    box.onscroll=update
+    const marker=box.querySelector('.clip-cut-line')
+    if(ui.cutClips) {
+      box.onpointermove=e=>{
+        const el=e.target.closest('[data-clip]'),hit=el&&clipCut(e,el.closest('.arr-lane'),el)
+        marker.hidden=!hit
+        if(hit) {
+          marker.style.left=labelWidth+hit.at*px+'px'
+          marker.style.top=el.closest('.arr-row').offsetTop+'px'
+        }
+      }
+      box.onpointerleave=()=>{marker.hidden=true}
+    }
+    box.onscroll=()=>{
+      marker.hidden=true
+      update()
+    }
     update()
     box.onwheel=e=>{
       if(!e.ctrlKey&&!e.metaKey)return
@@ -125,6 +140,12 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
     a.sections.sort(ordered)
     commit()
   }
+  function clipCut(e,lane,el) {
+    const p=project(),row=+lane.dataset.laneRow,c=byId(p.tracks[row],el.dataset.clip)
+    const unit=e.altKey?1:grid(p,ui)
+    const at=snap((e.clientX-lane.getBoundingClientRect().left)/dimensions(p,ui).px,unit)
+    if(canSplitClip(c,at))return {c,row,at}
+  }
   function action(act,row=ui.row) {
     const p=project(),a=p.arrangement,t=p.tracks[row],c=byId(t,ui.clip)
     const items=selection(p,ui.selected)
@@ -167,9 +188,14 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
         case 'close': ui.editor=null;break
         case 'automation': ui.editor=ui.editor==='automation'?null:'automation';break
         case 'unlink': unlinkClip(p,t,c);ui.note=null;break
-        case 'split':
-          if(c&&items.length===1)select(row,[splitClip(p,t,c,Math.floor(position()))])
+        case 'cutTool': ui.cutClips=!ui.cutClips;break
+        case 'split': {
+          const at=Math.floor(position()),crossing=items.filter(({c})=>canSplitClip(c,at))
+          if(!items.length)break
+          const pieces=splitClips(p,crossing,at)
+          select(crossing[0].row,pieces)
           break
+        }
         case 'merge':
           if(items.length>=2)select(items[0].row,[mergeMidiClips(p,items)])
           break
@@ -210,6 +236,7 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
   }
   function keydown(e) {
     if(cancel&&e.key==='Escape'){cancel();return true}
+    if(ui.cutClips&&ui.arrFocus&&e.key==='Escape'){action('cutTool');return true}
     if(!ui.arrFocus)return false
     const key=e.key.toLowerCase()
     const act=(e.ctrlKey||e.metaKey)?{d:'duplicate',e:'split',j:'merge',l:'loopSelection',c:'copy',x:'cut',v:'paste'}[key]:
@@ -228,6 +255,11 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
     const p=project(),box=$('.arrangement'),{px,steps}=dimensions(p,ui)
     const row=lane?+lane.dataset.laneRow:ui.row
     const t=p.tracks[row],el=e.target.closest('[data-clip]'),c=byId(t,el?.dataset.clip)
+    if(ui.cutClips&&c) {
+      const hit=clipCut(e,lane,el)
+      if(hit)execute(()=>select(row,splitClips(p,[hit],hit.at),false))
+      return true
+    }
     const edge=e.target.dataset.edge,copy=e.ctrlKey||e.metaKey
     const items=c&&ui.selected.has(c.id)&&!edge?selection(p,ui.selected):[{c,row}]
     const startX=e.clientX,startY=e.clientY,origin=box.scrollLeft

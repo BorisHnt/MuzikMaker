@@ -59,12 +59,13 @@ function trackRow(t,r,p,ui) {
 function inspector(p,ui) {
   const t=p.tracks[ui.row],c=byId(t,ui.clip),many=ui.selected.size>1
   const close=button('close','×','Close editor')
+  const split=button('split','Split','Split selected clips at playhead · Ctrl + E')
   const merge=many&&isSynth(t)&&t.clips.filter(c=>ui.selected.has(c.id)).length===ui.selected.size
   const actions=(merge?button('merge','Merge MIDI','Merge selected MIDI clips · Ctrl + J'):'')+
     button('duplicate','Duplicate','Ctrl + D')+button('delete','Delete','Delete selected clips')
   if(!c||many)return `<div class="arr-empty" style="--c:${color(t)}">
     <strong>${many?ui.selected.size+' clips':esc(t.name)+' · '+label(ui.at,p)}</strong>
-    ${many?actions:`${button('create','+ Clip','Create a new independent clip at the insertion point')}
+    ${many?split+actions:`${button('create','+ Clip','Create a new independent clip at the insertion point')}
     <select data-arr-field="insert" aria-label="Insert existing pattern"><option value="">+ Pattern…</option>
       ${t.patterns.map((a,i)=>a?`<option value="${i}">Pattern ${patternName(i)}</option>`:'').join('')}</select>`}
     ${ui.editor?close:''}</div>`
@@ -80,7 +81,7 @@ function inspector(p,ui) {
     ${isSynth(t)?field('transpose','Pitch',-48,48,'st'):''}
     ${field('velocity','Velocity',0,200,'%')}
     <div class="arr-actions">${button('edit',ui.editor==='clip'?'Close editor ↑':'Open editor ↓','Toggle clip editor')}
-      ${button('split','Split','Split at playhead · Ctrl + E')}${actions}</div>
+      ${split}${actions}</div>
   </div>`
 }
 
@@ -97,22 +98,23 @@ export function timelineView(p,ui) {
     ${p.song?'':'<button data-act="mode">Play song</button>'}
     ${button('loop','Loop ↻','Drag across the ruler to set the playback loop · Ctrl + L loops the selection',loop.enabled)}
     ${button('follow','Follow','Keep playhead in view',ui.follow)}
+    ${button('cutTool','Cut clips','Click a clip to cut at the grid · Alt cuts at one-step resolution · Esc exits',ui.cutClips)}
     <div class="zoom-tools">${button('out','−','Zoom out')}${button('fit','Fit','Fit song')}${button('in','+','Zoom in')}</div>
     ${button('wide','⛶','Expand workspace',ui.wide)}
     <button data-act="add">+ Instrument</button></div>
     <div class="overview"><div>Song overview<small></small></div>
       <div class="map" title="Drag to navigate"><svg viewBox="0 0 ${steps} ${p.tracks.length}" preserveAspectRatio="none">${mini}</svg><i></i><b></b></div></div>
-    <div class="scroll arrangement ${ui.editor?'docked':''}"><div class="timeline" style="--px:${px}px;--bar:${bar}px;--size:${steps*px}px;--end:${a.length*px}px;--fine:${px>=7?px:bar/4}px">
+    <div class="scroll arrangement ${ui.cutClips?'cutting-clips ':''}${ui.editor?'docked':''}"><div class="timeline" style="--px:${px}px;--bar:${bar}px;--size:${steps*px}px;--end:${a.length*px}px;--fine:${px>=7?px:bar/4}px">
       <div class="arr-row time-head"><div class="arr-label">Tracks <small>M　 S　 ▶　 LEVEL</small></div>
         <div class="time-scale"><div class="sections">${sections||'<button data-arr="section">+ Add section at playhead</button>'}</div>
         <div class="time-ruler" title="Click to seek · Drag to loop">${ticks}
         <i class="loop-range ${loop.enabled?'enabled':''}" style="${range(loop.start,loop.end-loop.start)}"></i></div></div></div>
       ${p.tracks.map((t,r)=>trackRow(t,r,p,ui)).join('')}
-      <div class="play-line"></div>
+      <div class="play-line"></div><i class="clip-cut-line" hidden></i>
     </div></div>
     <div class="arr-tools">${button('section','+ Section','Add a named marker at the playhead')}
       ${button('automation','Automations','Edit song curves',ui.editor==='automation')}
       ${button('bars','+ 4 bars','Extend song')}${button('crop','Trim end','Remove empty bars after the last clip')}
-      <small>Double-click or drag to create · Ctrl + drag to copy</small></div>
+      <small>${ui.cutClips?'Click a clip to cut it · Alt for one-step cuts · Esc to exit':'Double-click or drag to create · Ctrl + drag to copy'}</small></div>
     ${inspector(p,ui)}`
 }

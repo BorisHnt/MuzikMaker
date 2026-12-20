@@ -30,7 +30,7 @@ Ouvrir **Arranger** active la lecture du morceau. Chaque clip joue un pattern de
 - Maj + clic ajoute ou retire un clip de la sélection. Maj + glisser sélectionne les clips de plusieurs pistes. Ctrl + glisser crée des copies indépendantes. Les flèches gauche et droite décalent la sélection d’une unité de grille.
 - Ctrl + D duplique vers le prochain espace libre. Ctrl + C copie, Ctrl + X coupe et Ctrl + V colle à l’emplacement choisi par un clic dans une zone vide. Suppr retire les clips de la timeline et conserve les sources.
 - **Merge MIDI** ou Ctrl + J fusionne les clips MIDI sélectionnés sur une même piste. Le nouveau pattern garde leur position relative, les silences, les boucles, les glides et les automations. La fusion reste annulable avec Ctrl + Z.
-- Cliquer sur la règle pour placer la tête de lecture. Ctrl + E coupe le clip sélectionné à cet endroit. Glisser sur la règle pour boucler une plage ou utiliser Ctrl + L pour boucler la sélection. **Loop** active ou désactive la boucle.
+- **Cut clips** coupe au clic avec le magnétisme de l’arrangeur. Alt permet une coupe au pas et Échap quitte l’outil. Pour couper plusieurs clips d’un coup, les sélectionner, placer la tête de lecture sur la règle et utiliser **Split** ou Ctrl + E. Glisser sur la règle pour boucler une plage ou utiliser Ctrl + L pour boucler la sélection. **Loop** active ou désactive la boucle.
 - Ctrl + molette zoome sous le pointeur. **Fit** cadre le morceau. Glisser dans la mini-carte pour naviguer, **Follow** suit la lecture. **+ Section** pose un repère nommé à la tête de lecture. Cliquer sur le repère pour y revenir ou faire un clic droit pour le renommer. Un nom vide le supprime.
 - Le morceau s’allonge au placement de nouveaux clips. **+ 4 bars** ajoute quatre mesures et **Trim end** retire les mesures vides de fin en préservant les repères et les courbes.
 
@@ -43,6 +43,8 @@ Dans Rack ou Sequencer, utiliser **+ Instrument**. Pulse B-1 et ELEV A-3 sont mo
 La molette parcourt les hauteurs de 0 à 127. Maj + molette défile dans le temps. Les boutons **Time** et **Pitch** règlent chaque zoom séparément. Ctrl + molette zoome dans le temps et Ctrl + Maj + molette zoome en hauteur autour du pointeur. **Fit** cadre tout le pattern en largeur.
 
 En mode **Select**, glisser un rectangle autour des notes. **Maj + clic** ajoute ou retire une note, **Ctrl + A** sélectionne tout le pattern. Glisser le corps d’une note sélectionnée déplace le groupe. Glisser une poignée redimensionne le même bord sur toutes les notes sélectionnées. **Ctrl + C** copie les notes. Cliquer sur la grille pour placer le repère d’insertion, puis utiliser **Ctrl + V**, y compris dans un autre clip MIDI. Les liens de glide entre les notes copiées sont rétablis dans les copies. **Ctrl + Z** annule un geste ou un collage en une seule fois.
+
+**Cut notes** coupe une note au clic. Si elle fait partie de la sélection, la coupe s’applique à toutes les notes sélectionnées qui traversent cet endroit. Alt permet un placement au 1/64 de pas. On peut aussi placer le repère d’insertion à la position voulue et utiliser Ctrl + E.
 
 - **Velocity** règle la vélocité de chaque note.
 - **MIDI note** règle directement la hauteur de la note sélectionnée et **Fine pitch** son décalage. Dans **Pitch / Glide**, régler le bend, le temps des glides automatiques et la courbure. Pour un lien tracé, la durée calculée s’affiche en millisecondes. **Hear pitch** joue le trajet de la note sélectionnée lorsque le transport est en pause.
