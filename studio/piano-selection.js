@@ -17,6 +17,36 @@ export function captureNotes(notes) {
 }
 
 const position=n=>n.start+'/'+n.note
+const minDuration=1/64, maxPitch=127
+const bound=(n,min,max)=>Math.max(min,Math.min(max,n))
+
+export function editNoteGroup(notes,edge,steps,semitones,length) {
+  const first=Math.min(...notes.map(n=>n.start))
+  const shortest=Math.min(...notes.map(n=>n.duration))
+  if(edge==='left') {
+    const delta=bound(steps,-first,shortest-minDuration)
+    return notes.map(n=>({...n,start:n.start+delta,duration:n.duration-delta}))
+  }
+  if(edge==='right') {
+    const last=Math.max(...notes.map(n=>n.start+n.duration))
+    const delta=bound(steps,minDuration-shortest,Math.max(0,length-last))
+    return notes.map(n=>({...n,duration:n.duration+delta}))
+  }
+  const last=Math.max(...notes.map(n=>n.start))
+  const low=Math.min(...notes.map(n=>n.note)),high=Math.max(...notes.map(n=>n.note))
+  const delta=bound(steps,-first,Math.max(0,length-minDuration-last))
+  const pitch=bound(semitones,-low,maxPitch-high)
+  return notes.map(n=>({...n,start:n.start+delta,note:n.note+pitch}))
+}
+
+export function occupiedNotePositions(notes,excluding=[]) {
+  const ids=new Set(excluding.map(n=>n.id))
+  return new Set(notes.filter(n=>!ids.has(n.id)).map(position))
+}
+
+export function notePositionClash(notes,occupied) {
+  return notes.some(n=>occupied.has(position(n)))
+}
 
 export function pasteNotes(destination,clipboard,start,length) {
   if(clipboard.length+destination.length>MAX_MIDI_NOTES)throw Error(`Maximum ${MAX_MIDI_NOTES} notes per pattern`)
@@ -27,8 +57,7 @@ export function pasteNotes(destination,clipboard,start,length) {
     if(n.start<0||n.start>length-1/64)throw Error('The notes do not fit at this position')
     if(n.glideFrom&&!ids.has(n.glideFrom))removeGlideLink(n)
   }
-  const occupied=new Set(destination.map(position))
-  if(copies.some(n=>occupied.has(position(n))))throw Error('A note already has the same pitch and start. Choose another paste position.')
+  if(notePositionClash(copies,occupiedNotePositions(destination)))throw Error('A note already has the same pitch and start. Choose another paste position.')
   renewNoteIds(copies)
   destination.push(...copies)
   return copies

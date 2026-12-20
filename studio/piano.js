@@ -2,7 +2,7 @@ import { automationView } from './lanes.js'
 import { synths, uid } from './project.js'
 import { MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_MIDI_STEPS, swingStep } from './timeline.js'
 import { baseRowHeight, pitchRows, topPitch } from './piano-viewport.js'
-import { noteCursor, selectedNotes, selectNotes, setNoteCursor } from './piano-selection.js'
+import { editNoteGroup, noteCursor, notePositionClash, occupiedNotePositions, selectedNotes, selectNotes, setNoteCursor } from './piano-selection.js'
 import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic, millisPerStep, newChordGlide,
   naturalEnd, removeGlideLink, removeNote, setGlideLink, touches } from './voice-leading.js'
 
@@ -30,6 +30,17 @@ export function keyboard(t,ui) {
 const scales={all:['Chromatic'],minor:['C minor',0,2,3,5,7,8,10],major:['C major',0,2,4,5,7,9,11],pent:['C pent.',0,3,5,7,10]}
 const allowed=(ui,n)=>ui.scale==='all'||scales[ui.scale].includes(n%12)
 const gridSize=(p,ui)=>ui.snap===0?1/64:p.division/(ui.snap||p.division)
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
+
+function snapPitch(ui,value,min=0,max=topPitch) {
+  const note=clamp(value,min,max)
+  if(allowed(ui,note))return note
+  for(let d=1;d<12;d++) {
+    if(note-d>=min&&allowed(ui,note-d))return note-d
+    if(note+d<=max&&allowed(ui,note+d))return note+d
+  }
+  return note
+}
 export function quantize(p,ui) {
   const notes=p.tracks[ui.row].patterns[p.pattern]
   const step=ui.snap===0?1:gridSize(p,ui)
@@ -130,7 +141,7 @@ export function piano(p,ui,name,model) {
     }):''
     const path=points?`<svg class="gliss" viewBox="0 0 100 1" preserveAspectRatio="none" style="left:${start*100/p.length}%;width:${steps*100/p.length}%;top:calc(${top-from+.5} * var(--pitch-height))"><path vector-effect="non-scaling-stroke" d="${points}"/></svg>`:''
     return `${path}
-      <button data-event="${s.id}" aria-pressed="${active}" class="event ${active?'selected':''} ${s.slide?'slide':''}" title="${pitch(s.note)} · ${s.duration}/${p.division} · ${s.velocity}" style="${style}">${pitch(s.note)}<i></i></button>`
+      <button data-event="${s.id}" aria-pressed="${active}" class="event ${active?'selected':''} ${s.slide?'slide':''}" title="${pitch(s.note)} · ${s.duration}/${p.division} · ${s.velocity}" style="${style}"><span>${pitch(s.note)}</span><i data-note-edge="left" title="Resize start"></i><i data-note-edge="right" title="Resize end"></i></button>`
   }).join('')
   return `<div class="heading piano-title"><div><h2>Piano roll</h2><small>${name} / ${model}</small></div>
     ${tool('select','Select')}${tool('draw','Draw')}${tool('glide','Glide')}
@@ -342,51 +353,85 @@ export function editRoll(e,p,ui,preview,commit,notify) {
     return
   }
   if(!old&&(ui.tool==='select'||e.shiftKey))return selectRectangle(e,grid,list,p,ui,snap,commit)
-  const x=ev=>{
+  const point=ev=>{
     const rect=grid.getBoundingClientRect()
-    return Math.max(0,Math.min(p.length-snap,Math.floor((ev.clientX-rect.left)/rect.width*p.length/snap)*snap))
+    return {step:(ev.clientX-rect.left)/rect.width*p.length,
+      note:topPitch-clamp(Math.floor((ev.clientY-rect.top)/rect.height*pitchRows),0,topPitch)}
   }
-  const y=ev=>{
-    const rect=grid.getBoundingClientRect()
-    const n=topPitch-Math.max(0,Math.min(topPitch,Math.floor((ev.clientY-rect.top)/rect.height*pitchRows)))
-    if(allowed(ui,n))return n
-    for(let d=1;d<=3;d++){
-      if(n-d>=0 && allowed(ui,n-d))return n-d
-      if(n+d<=topPitch && allowed(ui,n+d))return n+d
-    }
-    return n
+  const at=x=>clamp(Math.floor(x/snap)*snap,0,p.length-snap)
+  const origin=point(e),edge=e.target.closest('[data-note-edge]')?.dataset.noteEdge
+  const selection=old&&ui.tool!=='glide'?selectedNotes(list,ui,p.length):[]
+  const notes=old?(selection.includes(old)?selection:[old]):[newNote(at(origin.step),snapPitch(ui,origin.note),snap)]
+  const primary=old??notes[0]
+  const primaryIndex=notes.indexOf(primary)
+  const low=Math.min(...notes.map(n=>n.note)),high=Math.max(...notes.map(n=>n.note))
+  const occupied=old?occupiedNotePositions(list,notes):null
+  const ids=new Set(notes.map(n=>n.id))
+  const displays=new Map([...grid.querySelectorAll('[data-event]')].filter(el=>ids.has(el.dataset.event))
+    .map(el=>[el.dataset.event,el]))
+  if(!old) {
+    const ghost=document.createElement('button')
+    ghost.append(document.createElement('span'))
+    grid.append(ghost)
+    displays.set(primary.id,ghost)
   }
-  const draft=old?{...old}:newNote(x(e),y(e),snap)
-  if(ui.tool==='glide'){
-    draft.slide=!draft.slide
-    draft.glide??=newChordGlide
-    ui.lane='pitch'
-  }
-  const resize=!old||e.target.tagName==='I'
-  const ghost=el||document.createElement('button')
-  const startX=x(e),startY=y(e)
+  for(const node of grid.querySelectorAll('.event.selected'))node.classList.toggle('selected',ids.has(node.dataset.event))
   grid.classList.add('editing-note')
-  ghost.className='event selected'
-  if(!old)grid.append(ghost)
+  let drafts,blocked,lastStep,lastNote
   const move=ev=>{
-    if(resize)draft.duration=Math.max(1/64,x(ev)-draft.start+snap)
-    else {
-      draft.start=Math.max(0,Math.min(p.length-1/64,old.start+x(ev)-startX))
-      draft.note=ui.scale==='all'?Math.max(0,Math.min(topPitch,old.note+y(ev)-startY)):y(ev)
+    if(ev.pointerId!==e.pointerId)return
+    const next=point(ev)
+    const step=old?Math.round((next.step-origin.step)/snap)*snap:at(next.step)
+    const shift=edge||!old?0:next.note-origin.note
+    const note=shift?snapPitch(ui,primary.note+shift,primary.note-low,topPitch+primary.note-high)-primary.note:0
+    if(step===lastStep&&note===lastNote)return
+    lastStep=step
+    lastNote=note
+    drafts=old?editNoteGroup(notes,edge,step,note,p.length):
+      [{...primary,duration:Math.max(1/64,step-primary.start+snap)}]
+    blocked=old&&notePositionClash(drafts,occupied)
+    for(const draft of drafts) {
+      const ghost=displays.get(draft.id)
+      ghost.className=`event selected ${draft.slide?'slide':''} ${blocked?'drag-blocked':''}`
+      ghost.style.left=draft.start*100/p.length+'%'
+      ghost.style.top=`calc(${topPitch-draft.note} * var(--pitch-height))`
+      ghost.style.width=Math.min(draft.duration,p.length-draft.start)*100/p.length+'%'
+      ghost.querySelector('span').textContent=pitch(draft.note)
     }
-    ghost.style.left=draft.start*100/p.length+'%'
-    ghost.style.top=`calc(${topPitch-draft.note} * var(--pitch-height))`
-    ghost.style.width=Math.min(draft.duration,p.length-draft.start)*100/p.length+'%'
-    ghost.textContent=pitch(draft.note)
+  }
+  const listener=new AbortController(),options={signal:listener.signal}
+  function finish() {
+    listener.abort()
+    if(grid.hasPointerCapture(e.pointerId))grid.releasePointerCapture(e.pointerId)
+  }
+  const cancel=()=>{
+    finish()
+    if(grid.isConnected)commit()
   }
   grid.setPointerCapture(e.pointerId)
-  if(!old)move(e)
-  grid.onpointermove=move
-  grid.onpointercancel=()=>commit()
-  grid.onpointerup=()=>{
-    if(old)Object.assign(old,draft)
-    if(!putNote(list,old||draft))notify(`Maximum ${MAX_MIDI_NOTES} notes per track and pattern`)
-    else {selectNotes(ui,[old??draft]);preview(t,draft.note+draft.detune)}
+  grid.addEventListener('pointermove',move,options)
+  grid.addEventListener('pointercancel',cancel,options)
+  grid.addEventListener('lostpointercapture',cancel,options)
+  grid.addEventListener('pointerup',ev=>{
+    if(ev.pointerId!==e.pointerId)return
+    move(ev)
+    finish()
+    const note=drafts[primaryIndex]
+    if(ui.tool==='glide') {
+      note.slide=!note.slide
+      note.glide??=newChordGlide
+      ui.lane='pitch'
+    }
+    if(blocked)notify('A note already has the same pitch and start')
+    else if(old) {
+      notes.forEach((current,i)=>Object.assign(current,drafts[i]))
+      selectNotes(ui,notes,primary)
+      preview(t,note.note+note.detune)
+    }else if(putNote(list,note)) {
+      selectNotes(ui,[note])
+      preview(t,note.note+note.detune)
+    }else notify(`Maximum ${MAX_MIDI_NOTES} notes per track and pattern`)
     commit()
-  }
+  },options)
+  move(e)
 }

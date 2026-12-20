@@ -7,7 +7,7 @@ import { newNote, putNote } from './piano.js'
 import { Engine } from './engine.js'
 import { bounce } from './bounce.js'
 import { glideRoutes, matchVoices } from './voice-leading.js'
-import { captureNotes, pasteNotes } from './piano-selection.js'
+import { captureNotes, editNoteGroup, notePositionClash, occupiedNotePositions, pasteNotes } from './piano-selection.js'
 
 const block=()=>[new Float32Array(128),new Float32Array(128)]
 
@@ -32,6 +32,28 @@ test('Pasting notes preserves their spacing and remaps only the glides in the se
   assert.throws(()=>pasteNotes(notes,clipboard,10,32),/same pitch and start/)
   assert.throws(()=>pasteNotes(notes,clipboard,30,32),/do not fit/)
   assert.deepEqual(notes,before)
+})
+
+test('Moving a selection clamps the group as a whole and preserves its glide links',()=>{
+  const a=newNote(2.5,121,3),b={...newNote(6.5,125,1),glideFrom:a.id,slide:true}
+  const occupied=newNote(15+63/64,127)
+  const moved=editNoteGroup([a,b],undefined,20,7,16)
+  assert.deepEqual(moved.map(n=>[n.start,n.note,n.duration]),[[11+63/64,123,3],[15+63/64,127,1]])
+  assert.equal(moved[1].glideFrom,moved[0].id)
+  assert.deepEqual([a.start,b.start],[2.5,6.5])
+  const used=occupiedNotePositions([a,b,occupied],[a,b])
+  assert.equal(notePositionClash([a,b],used),false)
+  assert.equal(notePositionClash(moved,used),true)
+})
+
+test('Resizing a selection keeps the opposite edges in place and retains a minimum length',()=>{
+  const notes=[newNote(2,60,2),newNote(6,64,3)]
+  const left=editNoteGroup(notes,'left',-4,0,12)
+  assert.deepEqual(left.map(n=>[n.start,n.duration,n.start+n.duration]),[[0,4,4],[4,5,9]])
+  const right=editNoteGroup(notes,'right',6,0,12)
+  assert.deepEqual(right.map(n=>[n.start,n.duration]),[[2,5],[6,6]])
+  const squeezed=editNoteGroup(notes,'left',4,0,12)
+  assert.deepEqual(squeezed.map(n=>[n.duration,n.start+n.duration]),[[1/64,4],[1+1/64,9]])
 })
 
 function song(type) {

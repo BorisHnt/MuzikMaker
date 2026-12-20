@@ -224,7 +224,12 @@ article{position:relative;margin-bottom:18px}
 .score .tonic{background:#344a4166}
 .score .event{position:absolute;height:calc(var(--pitch-height) - 4px);min-height:0;margin:2px 0;padding:0 3px;text-align:left;background:#5d8774;border:1px solid #8cc4a5;border-radius:2px;color:#eff6e7;font:9px/calc(var(--pitch-height) - 6px) Plex;cursor:grab;overflow:hidden}
 .score .event.selected{background:#c1d69c;color:#14251e;border-color:white;z-index:1}
-.event i{position:absolute;right:0;width:6px;top:0;bottom:0;cursor:ew-resize}
+.event [data-note-edge]{position:absolute;width:7px;top:0;bottom:0;cursor:ew-resize}
+.event [data-note-edge=left]{left:0}
+.event [data-note-edge=right]{right:0}
+.event [data-note-edge]:hover{background:#e2f2c540}
+.score .event.drag-blocked{background:#834b4a;border-color:#ffc1ab;color:#fff4e3}
+.score.editing-note .gliss{opacity:.2}
 .event.slide{box-shadow:inset 4px 0 #d9ade4}
 .gliss{position:absolute;width:1px;height:1px;overflow:visible;pointer-events:none;z-index:2;fill:none;stroke:#e6bef8;stroke-width:3;transform:scaleY(var(--pitch-scale));transform-origin:top left}
 .glide-help{display:block;margin:4px 0 8px;color:var(--quiet)}
@@ -260,7 +265,7 @@ article{position:relative;margin-bottom:18px}
 .dock .keys-bar{margin-top:5px}
 .note-details>div small{font-size:10px}
 .score .event{min-width:min(5px,var(--step-width))}
-.score .event i{max-width:40%}
+.score .event [data-note-edge]{max-width:34%}
 .dock{border-top:1px solid var(--line);margin-top:10px;scroll-margin:10px}
 .dock .heading,.auto-head{min-height:60px}
 .piano-title select{width:102px}
