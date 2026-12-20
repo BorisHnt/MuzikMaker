@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { issue,verify,hash,oauth } from './auth.js'
 import { protocol } from './protocol.js'
-import { demo,validate } from '../studio/project.js'
-import { catalogInfo,projectInfo,editProject } from '../studio/mcp-commands.js'
+import { demo,validate,makeModule } from '../studio/project.js'
+import { catalogInfo,projectInfo,editProject,readAutomation } from '../studio/mcp-commands.js'
 
 const env={OWNER_KEY:'local-test-only-not-a-real-secret-0123456789',PUBLIC_ORIGIN:'https://mcp.example.test'}
 const url=env.PUBLIC_ORIGIN
@@ -46,7 +46,7 @@ test('MCP initialization, list and offline tool call',async()=>{
   const init=await (await call('initialize',{protocolVersion:'2025-11-25'})).json()
   assert.equal(init.result.protocolVersion,'2025-11-25')
   const listing=await (await call('tools/list')).json()
-  assert.equal(listing.result.tools.length,5)
+  assert.deepEqual(listing.result.tools.map(t=>t.name),['studio_status','list_modules','get_project','get_automation','session_info','edit_project','history','transport','audition','focus'])
   const status=await (await call('tools/call',{name:'studio_status'})).json()
   assert.equal(JSON.parse(status.result.content[0].text).online,false)
 })
@@ -117,4 +117,63 @@ test('Replacing instruments preserves clips, effects, and mix while converting p
   assert.deepEqual(next.project.tracks[0].clips,t.clips)
   assert.equal(next.project.tracks[0].genomes,undefined)
   assert.equal(next.project.tracks[0].params.schemaVersion,2)
+})
+
+test('Read a targeted synth schema, track, pattern and editable automation curve',async()=>{
+  for(const [id,key] of [['pulse-b1','filterMode'],['atlas-s2','orbitX'],['nexus-f4','edge21Amount'],['morphogen-bz','chaos']]){
+    const [module]=catalogInfo({module:id})
+    assert.ok(module.parameters[key])
+    assert.equal(module.id,id)
+  }
+  assert.ok(catalogInfo({compact:true}).every(m=>!m.parameters))
+  const p=demo(), {revision}=await projectInfo(p)
+  const {project}=await editProject(p,{revision,operations:[
+    {op:'add_track',type:'atlas-s2',alias:'atlas'},
+    {op:'set_grid',division:16,length:16},
+    {op:'set_notes',track:'atlas',pattern:8,notes:[{start:.2,note:60,duration:3},{start:4.3,note:67,duration:3}]},
+    {op:'transform_notes',track:'atlas',pattern:8,transpose:12,snap:16,velocity_scale:.75},
+    {op:'copy_pattern',track:'atlas',source:8,destination:9},
+    {op:'add_clip',track:'atlas',start:16,length:16,pattern:8,alias:'verse'},
+    {op:'set_automation',target:'atlas/orbitX',scope:8,points:[{at:0,value:0},{at:8,value:.7}],alias:'orbit'},
+    {op:'edit_automation',id:'orbit',points:[{at:4,value:.5}],remove_at:[8],enabled:false},
+    {op:'trim_clip',track:'atlas',clip:'verse',start:18,end:31},
+    {op:'edit_clip_group',clips:['verse'],action:'copy',delta:16}
+  ]})
+  const t=project.tracks.at(-1), info=await projectInfo(project,{track:t.id,compact:true,track_only:true,detail:true,pattern:8})
+  assert.equal(info.tracks.length,1)
+  assert.equal(info.tracks[0].engine_version,2)
+  assert.equal(info.automationTargets,undefined)
+  assert.equal(info.detail.pattern,8)
+  assert.deepEqual(info.detail.events.map(n=>[n.start,n.note,n.velocity]),[[0,72,72],[4,79,72]])
+  assert.notEqual(t.patterns[8][0].id,t.patterns[9][0].id)
+  assert.deepEqual(t.clips.map(c=>[c.start,c.length,c.offset]),[[18,13,2],[34,13,2]])
+  const {lanes}=readAutomation(project,{track:t.id,scope:8})
+  assert.equal(lanes[0].enabled,false)
+  assert.deepEqual(lanes[0].points.map(pt=>pt.at),[0,4])
+})
+
+test('Track duplication and bulk deletion preserve references and clean sidechains and automation',async()=>{
+  const p=demo(),kick=p.tracks[0],snare=p.tracks[1]
+  snare.fx.push({...makeModule('pulse-sc1'),source:kick.id})
+  const {revision}=await projectInfo(p)
+  const first=await editProject(p,{revision,operations:[
+    {op:'set_steps',track:kick.id,pattern:0,replace:true,steps:[{step:2,on:true,velocity:111}]},
+    {op:'set_automation',target:'mix:'+kick.id+'/gain',scope:'song',points:[{at:0,value:-2}]},
+    {op:'duplicate_track',track:kick.id,alias:'copy',index:0,copy_clips:true},
+    {op:'move_track',track:'copy',index:2},
+    {op:'remove_tracks',tracks:[kick.id,p.tracks[2].id]}
+  ]})
+  const copy=first.project.tracks.find(track=>track.name.endsWith(' copy'))
+  assert.ok(copy)
+  assert.equal(first.project.tracks[0].id,snare.id)
+  assert.equal(first.project.tracks[0].fx.some(f=>f.type==='pulse-sc1'),false)
+  assert.deepEqual(first.project.lanes.map(l=>'mix:'+copy.id+'/gain'===l.target),[true])
+  assert.equal(copy.patterns[0][2].velocity,111)
+  assert.notEqual(copy.fx[0].id,kick.fx[0].id)
+  assert.ok(copy.clips.every(c=>c.id))
+  const untouched=JSON.stringify(first.project)
+  await assert.rejects(editProject(first.project,{revision:first.revision,operations:[
+    {op:'remove_tracks',tracks:first.project.tracks.map(t=>t.id)}
+  ]}),/Keep at least one track/)
+  assert.equal(JSON.stringify(first.project),untouched)
 })

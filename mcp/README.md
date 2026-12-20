@@ -1,4 +1,4 @@
-# MuzikMaker MCP — v0.1
+# MuzikMaker MCP — v0.2
 
 ## Architecture
 
@@ -17,17 +17,28 @@
 
 Le Worker refuse l'accès tant que la clé n'est pas configurée. En cas de perte ou de fuite, remplacer le secret OWNER_KEY : les jetons existants deviennent invalides. La commande « Forget browser connection » retire seulement le jeton local de cet appareil. Ne pas partager le studio avec un utilisateur non autorisé par cette clé ; il s'agit d'une installation mono-propriétaire, pas d'un fournisseur d'identité généraliste.
 
-## Outils v0.1
+## Outils v0.2
 
 | Outil | Fonction |
 | --- | --- |
 | `studio_status` | Présence et identifiant des onglets authentifiés |
-| `list_modules` | Modules DSP, plages des paramètres, valeurs par défaut |
-| `get_project` | Tempo, pistes, FX, mix, arrangement et cibles d'automation ; détails des notes et courbes d'une piste sur demande |
-| `edit_project` | Lot atomique de 1 à 64 opérations ; ajout de pistes/FX, paramètres, notes/glides, pas, mix, arrangement, automations |
-| `transport` | Lecture, pause, arrêt ; Audio on doit avoir été cliqué manuellement une première fois |
+| `list_modules` | Paramètres DSP, plages, valeurs par défaut, choix et presets. `module` cible un synthé ou un effet, `compact` liste les identifiants. |
+| `get_project` | Révision, tempo, pistes, FX, mix, arrangement et cibles d’automation. `compact` résume le projet. `track_only` avec `track` cible une piste et `pattern` peut limiter ses détails. |
+| `get_automation` | Points et courbes d’automation, filtrables par piste, cible, portée ou identifiant de courbe. |
+| `session_info` | État du transport, piste et vue sélectionnées, disponibilité audio, niveaux récents et historique. |
+| `edit_project` | Lot atomique de 1 à 64 opérations d’édition du projet. |
+| `history` | Annule ou rétablit la dernière édition avec la révision actuelle. |
+| `transport` | Lecture, pause, arrêt et positionnement. Activer Audio on dans le studio avant de lancer la lecture. |
+| `audition` | Joue un coup de batterie ou un accord de synthé temporaire. Activer Audio on dans le studio avant l’écoute. |
+| `focus` | Ouvre une vue du studio et sélectionne éventuellement une piste ou un clip. |
 
 Le schéma des opérations est dans `contract.js`. Toujours récupérer la révision via get_project avant d'éditer. Une modification manuelle intermédiaire invalide cette révision. En cas de timeout, relire avant de recommencer ; pas de réexécution automatique des écritures. Lorsque plusieurs onglets sont ouverts, fournir le studio_id de l'onglet voulu. Toutes les valeurs DSP utilisent les unités des modules. Les indices de pattern et d'arrangement commencent à zéro.
+
+Dans `edit_project`, `remove_track` supprime une piste et `remove_tracks` supprime plusieurs pistes avec leurs clips et automations. Le studio conserve au moins une piste. `move_track` change l’ordre des pistes et `duplicate_track` copie la piste, ses clips et ses automations par défaut. Le lot complet peut être annulé via `history`.
+
+`set_notes` et `set_steps` éditent le piano roll ou le drum sequencer par lot. `transform_notes` transpose, quantifie ou ajuste la vélocité d’une plage. `copy_pattern` et `clear_pattern` agissent sur une piste ou sur toutes les pistes, automations comprises par défaut. `trim_clip` ajuste les bords d’un clip, `edit_clip_group` déplace, copie, duplique ou supprime une sélection de clips et `resize_song` règle la longueur du morceau. `edit_automation` met à jour ou retire des points d’une courbe existante.
+
+Par exemple, `list_modules` avec `{"module":"nexus-f4"}` donne les paramètres de Nexus. Utiliser l’identifiant de la piste comme `unit` dans `set_parameters` ou `reset_parameters`. Les anciens patches de Pulse, Atlas et Nexus gardent leur moteur Legacy tant que `schemaVersion` vaut 1. Charger un preset V2 ou régler `schemaVersion` à 2 pour exploiter le nouveau moteur.
 
 Pour Pulse B‑1, `list_modules` expose les paramètres et les quatre noms de presets. `set_pulse_preset` charge un preset V2. `set_parameters` règle par exemple `shapeA`, `interactionMode`, `modDepth`, `harmonic3` et les champs `route1Source` à `route8Polarity`. La version de l’instrument se choisit avec `schemaVersion` (1 pour Legacy, 2 pour V2). Les identifiants historiques `shape`, `sub`, `envelope`, `cutoff` et `resonance` gouvernent le moteur Legacy.
 

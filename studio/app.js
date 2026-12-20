@@ -5,7 +5,7 @@ import { replaceInstrument } from './replace-instrument.js'
 import { applyPulsePreset } from './pulse.js'
 import { harmonicKeys } from '../dsp/src/instruments/pulse-parameters.js'
 import { connectMCP } from './mcp-client.js'
-import { editProject as remoteEdit, projectInfo, catalogInfo } from './mcp-commands.js'
+import { editProject as remoteEdit, projectInfo, catalogInfo, readAutomation, revision } from './mcp-commands.js'
 import { bindTimeline } from './arrange-controls.js'
 import { byId, endOf, localStep, MAX_PATTERNS, patternCount, patternName, upgrade } from './timeline.js'
 import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
@@ -150,7 +150,10 @@ function showPosition() {
   highlighted=playing?selector:null
 }
 
+let lastMeter, lastMeterAt=0
 function meter(data) {
+  lastMeter={levels:data.levels,master:data.master}
+  lastMeterAt=Date.now()
   if(ui.view==='rack') meterRack(main,data)
   if(playing) { position=data.position; elapsed=data.elapsed; showPosition() }
   if(ui.view==='arranger')for(const el of main.querySelectorAll('[data-level]'))
@@ -174,7 +177,7 @@ async function activate() {
 function transport(play,reset=false) {
   playing=play
   if(reset) {
-    releaseKeys(); position=elapsed=0; pendingSeek=undefined; armed=false
+    stopAudition();releaseKeys();lastMeter=null;position=elapsed=0; pendingSeek=undefined; armed=false
     main.querySelectorAll('[data-level]').forEach(el=>el.style.transform='scaleX(0)')
     meterRack(main,{levels:{}})
     main.querySelectorAll('meter').forEach(el=>el.value=0)
@@ -750,16 +753,110 @@ $('#wav').onclick=()=>{
 render()
 if(badSave)notify('Local project unavailable · Demo loaded')
 
+let auditionNotes=[], auditionTimer
+function stopAudition() {
+  clearTimeout(auditionTimer)
+  for(const {track,id} of auditionNotes)audio.send({live:{track,event:{type:'noteOff',id}}})
+  auditionNotes=[]
+}
+function requireAudio() {
+  if(!audio.node||audio.context?.state!=='running')throw Error('Click Audio on in MuzikMaker first')
+}
+function audition(args) {
+  requireAudio()
+  const t=p.tracks.find(row=>row.id===args.track)
+  if(!t)throw Error('Unknown track')
+  const velocity=args.velocity??100, duration=args.duration_ms??400
+  if(!Number.isInteger(velocity)||velocity<1||velocity>127||
+    !Number.isInteger(duration)||duration<40||duration>3000)throw Error('Invalid velocity or duration')
+  if(!isSynth(t)) {
+    if(args.notes!==undefined)throw Error('Omit notes for a drum audition')
+    stopAudition()
+    audio.send({tap:t.id,velocity:velocity/127})
+    return {track:t.id,triggered:true}
+  }
+  const notes=args.notes
+  if(!Array.isArray(notes)||notes.length<1||notes.length>8||new Set(notes).size!==notes.length||
+    notes.some(n=>!Number.isInteger(n)||n<12||n>119))throw Error('Choose 1–8 distinct MIDI notes from 12 to 119')
+  stopAudition()
+  auditionNotes=notes.map(note=>{
+    const id=uid()
+    audio.send({live:{track:t.id,event:{type:'noteOn',id,note,velocity:velocity/127}}})
+    return {track:t.id,id}
+  })
+  auditionTimer=setTimeout(stopAudition,duration)
+  return {track:t.id,notes,duration_ms:duration}
+}
+
+function focusStudio(args) {
+  if(!Object.hasOwn(views,args.view))throw Error('Unknown studio view')
+  let row=args.track===undefined?ui.row:p.tracks.findIndex(t=>t.id===args.track)
+  if(row<0)throw Error('Unknown track')
+  let clip
+  if(args.clip!==undefined) {
+    if(args.view!=='arranger')throw Error('Choose the arranger to focus a clip')
+    if(args.track===undefined)row=p.tracks.findIndex(t=>byId(t,args.clip))
+    clip=row>=0?byId(p.tracks[row],args.clip):null
+    if(!clip)throw Error('Unknown clip')
+  }
+  ui.view=args.view
+  ui.row=row
+  ui.clip=clip?.id??null
+  ui.selected=new Set(clip?[clip.id]:[])
+  ui.editor=clip?'clip':null
+  ui.note=null
+  ui.laneId=null
+  if(clip)ui.at=clip.start
+  audio.send({rackMeters:ui.view==='rack'})
+  render()
+  if(clip)main.querySelector('[data-clip="'+clip.id+'"]')?.scrollIntoView({block:'nearest',inline:'center'})
+  else window.scrollTo(0,0)
+  return {view:ui.view,track:p.tracks[ui.row].id,clip:ui.clip}
+}
+
+function seekFromMcp(step) {
+  const limit=p.song?p.arrangement.length:p.length
+  if(!Number.isInteger(step)||step<0||step>=limit)throw Error('Invalid seek step')
+  if(p.song&&p.arrangement.loop.enabled&&step>=p.arrangement.loop.end)throw Error('Disable the loop to seek beyond its end')
+  stopAudition()
+  releaseKeys()
+  position=elapsed=step
+  if(playing)audio.send({seek:step})
+  else pendingSeek=step
+  showPosition()
+}
+
 // MCP uses the same validated project state and undo/AudioWorklet path as the GUI.
 connectMCP(async (name,args)=>{
-  if(name==='list_modules')return catalogInfo()
+  if(name==='list_modules')return catalogInfo(args)
   if(name==='get_project')return projectInfo(structuredClone(p),args)
+  if(name==='get_automation')return readAutomation(p,args)
+  if(name==='session_info') {
+    const meter=Date.now()-lastMeterAt<750?lastMeter:null
+    return {playing,armed,position,view:ui.view,track:p.tracks[ui.row].id,clip:ui.clip??null,
+      audio_on:!!audio.node&&audio.context?.state==='running',undo:undo.length>0,redo:redo.length>0,
+      peaks:meter?.levels??{},masterPeak:meter?.master??0}
+  }
+  if(name==='audition')return audition(args)
+  if(name==='focus')return focusStudio(args)
+  if(name==='history') {
+    const snapshot=JSON.stringify(p)
+    const current=await revision(p)
+    if(args.revision!==current||JSON.stringify(p)!==snapshot)throw Error('Project changed; reread before undo or redo')
+    if(args.action==='undo'&&undo.length)history(undo,redo)
+    else if(args.action==='redo'&&redo.length)history(redo,undo)
+    else throw Error('Nothing to undo or redo')
+    return {revision:await revision(p),undo:undo.length>0,redo:redo.length>0}
+  }
   if(name==='edit_project'){
     const original=p, before=JSON.stringify(p)
+    const selected=p.tracks[ui.row]?.id
     const next=await remoteEdit(p,args)
     if(p!==original||JSON.stringify(p)!==before)throw Error('Project changed during edit; reread it')
     if(args.operations.some(a=>a.op==='set_play_mode')){armed=false;transport(playing)}
     p=next.project
+    const index=p.tracks.findIndex(t=>t.id===selected)
+    if(index>=0)ui.row=index
     ui.note=null
     commit()
     notify('MCP · Project updated')
@@ -768,19 +865,10 @@ connectMCP(async (name,args)=>{
   if(name==='transport'){
     if(args.action==='stop')transport(false,true)
     else if(args.action==='pause')transport(false)
-    else if(args.action==='seek'){
-      const limit=p.song?p.arrangement.length:p.length
-      if(!Number.isInteger(args.step)||args.step<0||args.step>=limit)throw Error('Invalid seek step')
-      if(p.song&&p.arrangement.loop.enabled&&args.step>=p.arrangement.loop.end)
-        throw Error('Disable the loop to seek beyond its end')
-      releaseKeys()
-      position=elapsed=args.step
-      if(playing)audio.send({seek:args.step})
-      else pendingSeek=args.step
-      showPosition()
-    }
-    else if(args.action==='play'){
-      if(audio.context?.state!=='running')throw Error('Click Audio on in MuzikMaker first')
+    else if(args.action==='seek')seekFromMcp(args.step)
+    else if(args.action==='play') {
+      requireAudio()
+      if(args.step!==undefined)seekFromMcp(args.step)
       transport(true)
     }else throw Error('Invalid transport action')
     return {playing,position}

@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { ready,verify,issue,equal,hash,oauth,unauthorized,json,scope,body } from './auth.js'
-import { protocol } from './protocol.js'
+import { protocol, serviceVersion } from './protocol.js'
 
 const originOk=origin=>typeof origin==='string'&&(origin==='https://muzik-maker-laboratory.vercel.app'||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
 const cors=origin=>({'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin'})
@@ -78,7 +78,7 @@ export class StudioBridge extends DurableObject {
 export default {
   async fetch(request,env) {
     const u=new URL(request.url)
-    if(u.pathname==='/health')return json({service:'MuzikMaker MCP',version:'0.1.0',configured:ready(env)})
+    if(u.pathname==='/health')return json({service:'MuzikMaker MCP',version:serviceVersion,configured:ready(env)})
     if(u.origin!==env.PUBLIC_ORIGIN)return json({error:'Invalid host'},421)
     const bridge=env.STUDIO.getByName('owner')
     if(u.pathname==='/pair') {

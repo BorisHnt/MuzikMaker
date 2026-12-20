@@ -107,8 +107,8 @@ export class Engine {
     }
   }
 
-  tap(id) {
-    this.tracks.get(id)?.events.push({type:'trigger',offset:0,velocity:.9})
+  tap(id,velocity=.9) {
+    this.tracks.get(id)?.events.push({type:'trigger',offset:0,velocity})
   }
 
   live(track,event) {

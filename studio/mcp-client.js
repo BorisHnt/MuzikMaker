@@ -31,7 +31,11 @@ export function connectMCP(execute) {
       if(m.type!=='command'||typeof m.id!=='string'||m.deadline<Date.now())return
       try{
         const value=await execute(m.name,m.args||{})
-        if(ws.readyState===1)ws.send(JSON.stringify({type:'result',id:m.id,ok:true,value}))
+        if(ws.readyState===1) {
+          const result=JSON.stringify({type:'result',id:m.id,ok:true,value})
+          if(result.length>=1_900_000)throw Error('Response too large. Request one track, module or pattern using compact filters.')
+          ws.send(result)
+        }
       }catch(e){if(ws.readyState===1)ws.send(JSON.stringify({type:'result',id:m.id,ok:false,error:String(e.message||e)}))}
     }
     ws.onclose=()=>{if(ws!==socket)return;stopRetry();state(token?'RECONNECTING':'OFF');if(active&&token){timer=setTimeout(connect,retry);retry=Math.min(retry*2,30000)}else if(form.open&&!message.textContent)message.textContent='Connection unavailable. Check Worker configuration.'}

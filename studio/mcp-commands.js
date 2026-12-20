@@ -1,3 +1,4 @@
+import { extraOperation, removeTracks } from './mcp-project-ops.js'
 import { applyNexusAlgorithm, applyNexusPreset } from './nexus.js'
 import { nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
 import { algorithms as nexusAlgorithms } from '../dsp/src/instruments/nexus-graph.js'
@@ -23,20 +24,61 @@ export async function revision(p) {
   const b = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))
   return Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 }
-export function catalogInfo() {
-  return [...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id)).map(m=>({id:m.id,name:m.name,kind:m.kind,parameters:m.parameters,preset:m.preset,...(m.id==='pulse-b1'?{presets:Object.keys(pulsePresets)}:m.id==='atlas-s2'?{presets:Object.keys(atlasPresets)}:m.id==='nexus-f4'?{presets:Object.keys(nexusPresets),algorithms:nexusAlgorithms.map(([name],index)=>({id:index+1,name}))}:m.id==='morphogen-bz'?{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))}:{})}))
+export function catalogInfo(args={}) {
+  const available=[...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id))
+  const selected=available.filter(m=>(args.module===undefined||m.id===args.module)&&(args.kind===undefined||m.kind===args.kind))
+  if(args.module!==undefined)check(selected.length>0,'Unknown module or kind')
+  return selected.map(m=>{
+    const about={id:m.id,name:m.name,kind:m.kind}
+    if(m.id==='pulse-b1')about.presets=Object.keys(pulsePresets)
+    if(m.id==='atlas-s2')about.presets=Object.keys(atlasPresets)
+    if(m.id==='nexus-f4')Object.assign(about,{presets:Object.keys(nexusPresets),algorithms:nexusAlgorithms.map(([name],index)=>({id:index+1,name}))})
+    if(m.id==='morphogen-bz')Object.assign(about,{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))})
+    return args.compact?about:{...about,parameters:m.parameters,preset:m.preset}
+  })
 }
+
 export async function projectInfo(p,args={}) {
-  const t = args.track===undefined?null:p.tracks.find(t=>t.id===args.track)
+  const t=args.track===undefined?null:p.tracks.find(track=>track.id===args.track)
   check(args.track===undefined||t,'Unknown track')
   check(!args.detail||t,'Specify a track UUID for detailed patterns')
-  return {
-    revision:await revision(p),bpm:p.bpm,swing:p.swing,length:p.length,division:p.division,master:p.master,pattern:p.pattern,song:p.song,slots:Math.ceil(songLength(p)/p.length),arrangement:p.arrangement,
-    tracks:p.tracks.map(({patterns,genomes,child,...t})=>({...t,patternCounts:patterns.map(a=>!a?0:isSynth(t)?a.length:a.filter(s=>s.on).length)})),
-    automationTargets:[...targets(p)].map(([id,{name,key,spec}])=>({id,name,key,min:spec.min,max:spec.max,step:spec.step})),
-    lanes:(p.lanes||[]).map(({points,...l})=>({...l,pointCount:points.length})),
-    ...(args.detail?{detail:{id:t.id,patterns:t.patterns,...(t.genomes?{patch:JSON.parse(saveGenome(t))}:{}),lanes:(p.lanes||[]).filter(l=>targets(p).get(l.target)?.row===p.tracks.indexOf(t))}}:{})
+  check(args.pattern===undefined||args.detail&&integer(args.pattern,0,MAX_PATTERNS-1),'Specify a track and detail=true to read a pattern')
+  const filtered=!!args.track_only
+  check(!filtered||t,'Specify a track UUID')
+  const specs=targets(p), row=t?p.tracks.indexOf(t):null
+  const destination=id=>specs.get(id)
+  const lanes=(p.lanes||[]).filter(l=>!filtered||destination(l.target)?.row===row)
+  const result={
+    revision:await revision(p),bpm:p.bpm,swing:p.swing,length:p.length,division:p.division,master:p.master,pattern:p.pattern,song:p.song,
+    slots:Math.ceil(songLength(p)/p.length),arrangement:p.arrangement,
+    tracks:(filtered?[t]:p.tracks).map(({patterns,genomes,child,...state})=>{
+      const patternCounts=patterns.map(a=>!a?0:isSynth(state)?a.length:a.filter(s=>s.on).length)
+      if(!args.compact)return {...state,patternCounts}
+      const {params,fx,clips,...summary}=state
+      return {...summary,engine_version:params.schemaVersion??1,clipCount:clips.length,fx:fx.map(({id,type,source})=>({id,type,source})),patternCounts}
+    }),
+    lanes:lanes.map(({points,...l})=>({...l,pointCount:points.length}))
   }
+  if(args.include_targets??!args.compact)result.automationTargets=[...specs]
+    .filter(([,target])=>!filtered||target.row===row)
+    .map(([id,{name,key,spec}])=>({id,name,key,min:spec.min,max:spec.max,step:spec.step}))
+  if(args.detail) {
+    const read=args.pattern===undefined?{patterns:t.patterns}:{pattern:args.pattern,events:t.patterns[args.pattern]??null}
+    result.detail={id:t.id,...read,...(t.genomes?{patch:JSON.parse(saveGenome(t))}:{}),
+      lanes:(p.lanes||[]).filter(l=>destination(l.target)?.row===row&&(args.pattern===undefined||l.scope==='song'||l.scope===args.pattern))}
+  }
+  return result
+}
+
+export function readAutomation(p,args={}) {
+  const t=args.track===undefined?null:p.tracks.find(track=>track.id===args.track)
+  check(args.track===undefined||t,'Unknown track')
+  check(args.scope===undefined||args.scope==='song'||integer(args.scope,0,MAX_PATTERNS-1),'Invalid automation scope')
+  const specs=targets(p),row=t?p.tracks.indexOf(t):null
+  const lanes=(p.lanes||[]).filter(l=>(!args.id||l.id===args.id)&&
+    (!args.target||l.target===args.target)&&(args.scope===undefined||l.scope===args.scope)&&
+    (row===null||specs.get(l.target)?.row===row))
+  return {lanes}
 }
 export async function editProject(current,args) {
   check(args.revision===await revision(current),'Project changed since get_project; reread before editing')
@@ -69,6 +111,17 @@ export async function editProject(current,args) {
   const assign=(dest,source,keys)=>{
     for(const key of keys)if(own(source,key))dest[key]=source[key]
   }
+  const readNote=a=>{
+    check(a&&numeric(a.start,0,32-1/64)&&integer(a.note,12,119)&&numeric(a.duration,1/64,32),'Invalid note')
+    const n=newNote(a.start,a.note,a.duration)
+    assign(n,a,['velocity','slide','glide','bend','curve','expression','accent','detune'])
+    return n
+  }
+  const editStep=(pattern,a)=>{
+    check(a&&integer(a.step,0,31)&&typeof a.on==='boolean','Invalid drum step')
+    assign(pattern[a.step],a,['on','velocity','probability','timing','ratchet','accent'])
+  }
+  const ctx={getTrack,getUnit,getClip,created,resolve,bank,assign,readNote,editStep}
   for(const a of args.operations) {
     check(a&&typeof a==='object','Invalid operation')
     switch(a.op) {
@@ -131,15 +184,7 @@ export async function editProject(current,args) {
       case 'replace_instrument':
         replaceInstrument(p,getTrack(a.track).id,a.type,{convert:a.convert===true})
         break
-      case 'remove_track': {
-        const t=getTrack(a.track)
-        check(p.tracks.length>1,'Keep at least one track')
-        p.tracks=p.tracks.filter(row=>row!==t)
-        for(const row of p.tracks)row.fx=row.fx.filter(f=>f.source!==t.id)
-        const validTargets=targets(p)
-        if(p.lanes)p.lanes=p.lanes.filter(l=>validTargets.has(l.target))
-        break
-      }
+      case 'remove_track': removeTracks(p,[getTrack(a.track)]);break
       case 'edit_effect': {
         const t=getTrack(a.track), index=t.fx.findIndex(f=>f.id===resolve(a.effect))
         check(index>=0,'Unknown effect on this track')
@@ -177,18 +222,14 @@ export async function editProject(current,args) {
       }
       case 'set_master': p.master=a.gain;break
       case 'set_step': {
-        const t=getTrack(a.track);check(!isSynth(t)&&integer(a.step,0,31),'Not a drum or invalid step')
-        const s=bank(t,a.pattern)[a.step]
-        check(typeof a.on==='boolean','on must be boolean')
-        for(const k of ['on','velocity','probability','timing','ratchet','accent'])if(own(a,k))s[k]=a[k]
+        const t=getTrack(a.track);check(!isSynth(t),'Not a drum')
+        editStep(bank(t,a.pattern),a)
         break
       }
       case 'add_note': {
         const t=getTrack(a.track);check(isSynth(t),'Not a synth')
         const b=bank(t,a.pattern);check(b.length<256&&!b.some(n=>n.start===a.start&&n.note===a.note),'Note limit or duplicate note')
-        check(numeric(a.start,0,32-1/64)&&integer(a.note,12,119)&&numeric(a.duration,1/64,32),'Invalid note')
-        const n=newNote(a.start,a.note,a.duration)
-        assign(n,a,['velocity','slide','glide','bend','curve','expression','accent','detune'])
+        const n=readNote(a)
         b.push(n);created(a,n.id);break
       }
       case 'edit_note': {
@@ -283,13 +324,36 @@ export async function editProject(current,args) {
         if(!lane){lane=makeLane(p,target,a.scope);p.lanes.push(lane)}
         lane.points=a.points.map(pt=>({at:pt.at,value:pt.value,curve:pt.curve??(spec.step?'step':'linear'),tension:pt.tension??.65}))
         lane.enabled=a.enabled??true
+        assign(lane,a,['min','max'])
+        if(a.alias!==undefined)created(a,lane.id)
+        break
+      }
+      case 'edit_automation': {
+        const lane=p.lanes?.find(l=>l.id===resolve(a.id))
+        check(lane,'Unknown automation lane')
+        assign(lane,a,['enabled','min','max'])
+        if(a.remove_at!==undefined) {
+          check(Array.isArray(a.remove_at)&&a.remove_at.length<=256,'Invalid point selection')
+          const remove=new Set(a.remove_at)
+          lane.points=lane.points.filter(pt=>!remove.has(pt.at))
+        }
+        if(a.points!==undefined) {
+          check(Array.isArray(a.points)&&a.points.length<=256,'Invalid automation points')
+          const old=new Map(lane.points.map(pt=>[pt.at,pt]))
+          const stepped=targets(p).get(lane.target)?.spec.step
+          for(const pt of a.points) {
+            const previous=old.get(pt.at)
+            old.set(pt.at,{at:pt.at,value:pt.value,curve:pt.curve??previous?.curve??(stepped?'step':'linear'),tension:pt.tension??previous?.tension??.65})
+          }
+          lane.points=[...old.values()].sort((b,c)=>b.at-c.at)
+        }
         break
       }
       case 'set_play_mode': p.song=a.song;if(own(a,'pattern')){
         check(integer(a.pattern,0,MAX_PATTERNS-1),'Invalid pattern')
         selectPattern(p,a.pattern)
       }break
-      default: throw Error('Unsupported operation: '+a.op)
+      default: if(!extraOperation(p,a,ctx))throw Error('Unsupported operation: '+a.op)
     }
   }
   validate(p)

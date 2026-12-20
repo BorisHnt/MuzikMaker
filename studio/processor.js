@@ -19,7 +19,7 @@ class Studio extends AudioWorkletProcessor {
       }
       if(data.live || data.tap) {
         if(data.live)this.engine.live(data.live.track,data.live.event)
-        else this.engine.tap(data.tap)
+        else this.engine.tap(data.tap,data.velocity)
         this.awake = true
         this.lastSound = currentFrame
       }

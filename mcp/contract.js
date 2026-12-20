@@ -25,7 +25,35 @@ const genome = obj({
   which:{enum:['a','b','child']},ratio:num('FM ratio'),index:num('FM index'),grainPitch:num('Grain pitch ratio'),
   spectrum,harmonic:int('Harmonic number 1–32'),amplitude:num('Harmonic amplitude 0–1')
 },['which'])
+const alias=str('Optional batch-local alias')
+const scopePattern={anyOf:[pattern,{const:'song'}]}
+const points={type:'array',minItems:1,maxItems:256,items:obj({
+  at:num('Position in steps'),value:num('Value in engine units'),
+  curve:{enum:['linear','exponential','bezier','step']},tension:num('0–1')
+},['at','value'])}
+const drumFields={step:int('Step 0–31'),on:bool,velocity:int('1–127'),probability:int('0–100'),
+  timing:int('ms -30 to 30'),ratchet:int('1–4'),accent:bool}
 export const operations = [
+  op('set_grid',{division:{enum:[8,16,32]},length:{type:'integer',minimum:1,maximum:32}},[]),
+  op('resize_song',{length:int('Song length in steps. Shortening preserves clips, sections and automation.')},['length']),
+  op('move_track',{track,index:int('New zero-based index')},['track','index']),
+  op('duplicate_track',{track,index:int('Insertion index'),name:str('Name for duplicate'),copy_clips:bool,copy_automation:bool,alias},['track']),
+  op('remove_tracks',{tracks:{type:'array',minItems:1,maxItems:64,uniqueItems:true,items:track}},['tracks']),
+  op('copy_pattern',{track,source:pattern,destination:pattern,copy_automation:bool},['source','destination']),
+  op('clear_pattern',{track,pattern,clear_automation:bool},['pattern']),
+  op('set_notes',{track,pattern,notes:{type:'array',maxItems:256,items:obj(noteFields,['start','note','duration'])},
+    replace:{...bool,description:'Replace pattern notes by default. False appends.'}},['track','pattern','notes']),
+  op('set_steps',{track,pattern,steps:{type:'array',maxItems:32,items:obj(drumFields,['step','on'])},
+    replace:{...bool,description:'True clears steps before applying the batch. Default false.'}},['track','pattern','steps']),
+  op('transform_notes',{track,pattern,from:num('Inclusive range start'),to:num('Exclusive range end'),length:int('Cycle length, default 32'),
+    transpose:int('Signed semitones, −48 to 48'),velocity_scale:num('Multiplier, 0 to 4'),
+    snap:{enum:[4,8,16,32,64],description:'Quantize to this note denominator'}},['track','pattern']),
+  op('trim_clip',{track,clip,start:int('New start in steps'),end:int('New exclusive end in steps')},['track','clip']),
+  op('edit_clip_group',{clips:{type:'array',minItems:1,maxItems:64,items:clip},
+    action:{enum:['move','copy','duplicate','remove']},delta:int('Step offset for move or copy')},['clips','action']),
+  op('reset_parameters',{unit:str('Module UUID or alias'),parameters:{type:'array',minItems:1,maxItems:512,items:str('Parameter key')}},['unit']),
+  op('edit_automation',{id:str('Automation lane UUID or alias'),enabled:bool,min:num('Lower value bound'),max:num('Upper value bound'),
+    points,remove_at:{type:'array',maxItems:256,items:num('Position of a point to remove')}},['id']),
   op('set_tempo',{bpm:{type:'number',minimum:40,maximum:240}},['bpm']),
   op('add_track',{type:str('Instrument module ID from list_modules'),alias:str('Optional batch-local alias'),name:str('Track name')},['type']),
   op('replace_instrument',{track,type:str('New instrument module ID'),
@@ -37,7 +65,7 @@ export const operations = [
   op('set_swing',{swing:int('Swing percent 0–60')},['swing']),
   op('set_mix',{track,gain:num('dB: -60 to +6'),pan:num('-1 to +1'),mute:bool,solo:bool},['track']),
   op('set_master',{gain:num('dB: -60 to +6')},['gain']),
-  op('set_step',{track,pattern,step:int('Step 0–31'),on:bool,velocity:int('1–127'),probability:int('0–100'),timing:int('ms -30 to 30'),ratchet:int('1–4'),accent:bool},['track','pattern','step','on']),
+  op('set_step',{track,pattern,...drumFields},['track','pattern','step','on']),
   op('add_note',{track,pattern,...noteFields,alias:str('Batch-local alias')},['track','pattern','start','note','duration']),
   op('edit_note',{track,pattern,id:str('Note UUID or alias'),...noteFields,remove:bool},['track','pattern','id']),
   op('add_clip',{track,...clipFields,alias:str('Batch-local alias')},['track','start','length']),
@@ -59,15 +87,35 @@ export const operations = [
     patch:{type:'object',description:'Complete Morphogen BZ patch from get_project track detail'}},['track']),
   op('set_clip',{track,slot:int('Zero-based interval of project.length steps. Partial overlaps are rejected'),pattern:{type:'integer',minimum:-1,maximum:1023,description:'-1 empty, otherwise zero-based pattern index'}},['track','slot','pattern']),
   op('add_slot',{},[]),
-  op('set_automation',{target:str('Automation target from get_project, or alias/parameter or mix:alias/gain'),scope:{anyOf:[pattern,{const:'song'}]},points:{type:'array',minItems:1,maxItems:256,items:obj({at:num('Position in steps'),value:num('Value in engine units'),curve:{enum:['linear','exponential','bezier','step']},tension:num('0–1')},['at','value'])},enabled:bool},['target','scope','points']),
+  op('set_automation',{target:str('Automation target from get_project, or alias/parameter or mix:alias/gain'),scope:scopePattern,
+    points,enabled:bool,min:num('Lower value bound'),max:num('Upper value bound'),alias},['target','scope','points']),
   op('set_play_mode',{song:bool,pattern},['song'])
 ]
-const scope = [{type:'oauth2',scopes:['studio:control']}]
-const tool = (name,description,inputSchema,readOnlyHint) => ({name,description,inputSchema,annotations:{readOnlyHint,destructiveHint:!readOnlyHint,openWorldHint:false},_meta:{securitySchemes:scope},securitySchemes:scope})
+const scope=[{type:'oauth2',scopes:['studio:control']}]
+const studio_id=str('Optional studio ID if several tabs are connected')
+const tool=(name,description,props,required,readOnlyHint,destructiveHint=!readOnlyHint)=>({
+  name,description,inputSchema:obj({studio_id,...props},required),
+  annotations:{readOnlyHint,destructiveHint,openWorldHint:false},
+  _meta:{securitySchemes:scope},securitySchemes:scope
+})
 export const tools = [
-  tool('studio_status','Check whether an authenticated MuzikMaker browser is connected. Get studio IDs if multiple tabs are open.',obj(),true),
-  tool('list_modules','Read available synths, drums and effects, including parameter ranges and presets.',obj({studio_id:str('Optional studio ID if several tabs are connected')}),true),
-  tool('get_project','Read the current project summary, track IDs, FX, mixer and automation targets. Set detail to true to include the patterns and curves of a specific track.',obj({studio_id:str('Optional studio ID'),track,detail:bool}),true),
-  tool('edit_project','Apply a validated batch of edits atomically, through the studio undo history. Use the revision returned by get_project to avoid overwriting manual changes. Existing audio clips, parallel FX and unimplemented features are not supported.',obj({studio_id:str('Optional studio ID'),revision:str('Revision from get_project'),operations:{type:'array',minItems:1,maxItems:64,items:{oneOf:operations}}},['revision','operations']),false),
-  tool('transport','Play, pause, stop or seek in an open studio. Audio must first be enabled by clicking Audio on in the browser.',obj({studio_id:str('Optional studio ID'),action:{enum:['play','pause','stop','seek']},step:int('Zero-based position for seek')},['action']),false)
+  {...tool('studio_status','Check whether an authenticated MuzikMaker browser is connected.',{},[],true),inputSchema:obj()},
+  tool('list_modules','Read module parameter keys, ranges, choices and presets. Use compact=true to list IDs, then pass module for one full schema.',
+    {module:str('Exact module ID, such as nexus-f4'),kind:{enum:['instrument','effect']},compact:bool},[],true),
+  tool('get_project','Read the current project revision, tracks, mix and arrangement. Use compact=true for a large project and track_only with a track UUID for targeted reads.',
+    {track,track_only:bool,detail:bool,pattern,compact:bool,include_targets:bool},[],true),
+  tool('get_automation','Read automation curves with their actual point values. Filter by lane, target, track or scope.',
+    {id:str('Lane UUID'),target:str('Automation target ID'),track,scope:scopePattern},[],true),
+  tool('session_info','Read playback position, selected track, current view, audio readiness, recent track peaks and undo availability.',{},[],true),
+  tool('edit_project','Apply a validated batch atomically through the studio undo history. Use the revision from get_project. The project is local to the authenticated browser.',
+    {revision:str('Revision from get_project'),operations:{type:'array',minItems:1,maxItems:64,items:{oneOf:operations}}},['revision','operations'],false),
+  tool('history','Undo or redo the latest project edit in the studio, guarded by its current revision.',
+    {revision:str('Revision from get_project'),action:{enum:['undo','redo']}},['revision','action'],false),
+  tool('transport','Play, pause, stop or seek in an open studio. Audio must first be enabled locally. For play, step is optional.',
+    {action:{enum:['play','pause','stop','seek']},step:int('Zero-based position for seek or play')},['action'],false,false),
+  tool('audition','Preview a drum hit or up to eight synth notes in the browser without recording into the project. Omit notes for a drum. Audio must be enabled locally.',
+    {track,notes:{type:'array',minItems:1,maxItems:8,uniqueItems:true,items:{type:'integer',minimum:12,maximum:119}},
+      velocity:{type:'integer',minimum:1,maximum:127},duration_ms:{type:'integer',minimum:40,maximum:3000}},['track'],false,false),
+  tool('focus','Show a studio view and optionally select a track or arranger clip. Playback and project data are unchanged.',
+    {view:{enum:['rack','sequencer','arranger','mixer','routing']},track,clip},['view'],false,false)
 ]
