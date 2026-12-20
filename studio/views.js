@@ -79,24 +79,29 @@ function moves(i,count) {
 }
 
 function rack(p,ui) {
-  return heading('Drum rack',p.tracks.length+' instruments / '+p.tracks.reduce((n,t)=>n+t.fx.length,0)+' FX',add)+
-    p.tracks.map((t,r)=>`<article data-row="${r}" style="${color(t)}" class="${t.type}">
-      <div class="face">
-        <div class="strip"><strong>${model(t)}</strong><button data-act="tap">Trig</button>${ms(t)}
-          ${moves(r,p.tracks.length)}</div>
-        <div class="rack-body">
-          <div class="scope"><button data-act="rename" title="Rename track">${name(t)} ✎</button>
-            <canvas width="380" height="132" data-scope="${t.id}" aria-label="Instrument waveform"></canvas></div>
-          <div class="params">${controls(t)}</div>
-        </div>
-      </div>
-      ${t.fx.map((f,i)=>`<div class="fx ${f.type}" data-fx="${i}">
-        <div class="strip"><button data-act="fold" aria-expanded="${ui.open.has(f.id)}">${ui.open.has(f.id)?'▾':'▸'}　${model(f)}</button>
-          <button data-act="bypass" aria-pressed="${!f.params.bypass}">${f.params.bypass?'Bypass':'On'}</button>${moves(i,t.fx.length)}</div>
-        ${ui.open.has(f.id)?`<div class="params">${f.type==='pulse-sc1'?`<label>Source<select data-source>${options(p.tracks.filter(x=>x!==t).map(x=>x.id),f.source,p.tracks.filter(x=>x!==t).map(x=>x.name))}</select></label>`:''}${controls(f)}</div>`:''}
-      </div>`).join('')}
-      <button class="addfx" data-act="fx">+ Effect</button>
-    </article>`).join('')
+  function panel(t,r,i) {
+    const fx=i!==undefined
+    const u=fx?t.fx[i]:t
+    const expanded=!fx||ui.open.has(u.id)
+    const tools=ui.tools===u.id
+    return `<section class="module ${fx?'fx':'instrument'}" ${fx?'data-fx="'+i+'"':''}>
+      <div class="panel" data-unit="${u.id}" data-type="${u.type}" data-open="${expanded}" aria-label="${model(u)}"></div>
+      <button class="more" data-act="tools" title="Settings · Right-click panel" aria-expanded="${tools}" aria-label="Settings for ${model(u)}">⋮</button>
+      ${tools?`<div class="rack-tools"><div class="strip">
+        ${fx?`<strong>${model(u)}</strong><button data-act="fold">${expanded?'Collapse':'Expand'}</button>`:
+        `<button data-act="rename" title="Rename track">${name(t)} ✎</button>${ms(t)}<button data-act="fx">+ Effect</button>`}
+        ${moves(fx?i:r,fx?t.fx.length:p.tracks.length)}
+        <button data-act="tools">Done</button>
+      </div><div class="params">${controls(u)}</div></div>`:''}
+    </section>`
+  }
+  const total=p.tracks.reduce((n,t)=>n+t.fx.length,0)
+  return `<div class="rack-title"><h2>Drum rack</h2><small>${p.tracks.length} instruments · ${total} FX</small></div>`+
+    p.tracks.map((t,r)=>`<article data-row="${r}" style="${color(t)}">${panel(t,r)}
+      ${t.fx.map((_,i)=>panel(t,r,i)).join('')}
+      <button class="addfx" data-act="fx" title="Add effect to ${name(t)}">+ FX</button>
+    </article>`).join('')+
+    '<button class="add-drum" data-act="add">+　Add instrument</button><small class="rack-help">Right-click a module for settings and effects　·　Double-click a control to reset</small>'
 }
 
 function arranger(p,ui) {

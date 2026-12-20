@@ -107,7 +107,14 @@ export class Engine {
     for(const row of this.tracks.values()) {
       let input = row.raw
       for(const fx of row.track.fx) {
-        row.units.get(fx.id).process([input,this.tracks.get(fx.source)?.raw],row.buffer)
+        const unit=row.units.get(fx.id)
+        if(fx.type==='vector-ld1') {
+          let peak=unit.inputPeak||0
+          for(let i=0;i<128;i++) peak=Math.max(peak,Math.abs(input[0][i]),Math.abs(input[1][i]))
+          unit.inputPeak=peak
+        }
+        unit.process([input,this.tracks.get(fx.source)?.raw],row.buffer)
+        unit.displayPeak=Math.max(unit.displayPeak||0,unit.peak)
         input = row.buffer
       }
       for(let i=0;i<128;i++) {

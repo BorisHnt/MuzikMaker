@@ -4,6 +4,21 @@ import { demo, validate, makeModule } from './project.js'
 import { Engine } from './engine.js'
 import { bounce } from './bounce.js'
 
+test('Legacy claps keep their sound and Voices changes the rendered hit',()=>{
+  const p=demo()
+  const clap=p.tracks.find(t=>t.type==='elev-cl4')
+  p.tracks=[clap]
+  clap.patterns[0][0].on=true
+  p.length=2
+  const original=bounce(p)
+  delete clap.params.voices
+  assert.deepEqual(bounce(validate(p)),original)
+  clap.params.voices=8
+  assert.notDeepEqual(bounce(validate(p)),original)
+  clap.params.voices=9
+  assert.throws(()=>validate(p))
+})
+
 test('A saved project preserves the mix, patterns and sidechain references',()=>{
   const p=demo()
   p.tracks[1].fx.push({...makeModule('pulse-sc1'),source:p.tracks[0].id})

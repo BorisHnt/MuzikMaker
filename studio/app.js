@@ -1,6 +1,7 @@
 import { demo, validate, drums, track, patterns, modules, makeModule, emptyStep } from './project.js'
 import { views, format } from './views.js'
-import { Audio, scope } from './audio.js'
+import { Audio } from './audio.js'
+import { mountRack, refreshPanel, meterRack } from './panels.js'
 
 const $ = s=>document.querySelector(s)
 const main = $('main'), dialog = $('dialog')
@@ -14,7 +15,9 @@ try {
   const saved = localStorage.getItem(key)
   if(saved) p=validate(JSON.parse(saved))
 } catch { badSave=true }
-ui.open.add(p.tracks[0].fx[0]?.id)
+for(const t of p.tracks) for(const fx of t.fx) {
+  if(['ferrum','dither-bx8'].includes(fx.type)) ui.open.add(fx.id)
+}
 last=JSON.stringify(p)
 
 function notify(message) {
@@ -70,7 +73,7 @@ function render() {
   const x = $('.scroll')?.scrollLeft || 0
   main.innerHTML=views[ui.view](p,ui)
   if($('.scroll')) $('.scroll').scrollLeft=x
-  for(const canvas of main.querySelectorAll('canvas')) scope(canvas,p.tracks.find(t=>t.id===canvas.dataset.scope))
+  if(ui.view==='rack') mountRack(main,p).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
 }
 
@@ -90,6 +93,7 @@ function showPosition() {
 }
 
 function meter(data) {
+  if(ui.view==='rack') meterRack(main,data)
   if(playing) { position=data.position; showPosition() }
   if(ui.view==='mixer') {
     for(const el of main.querySelectorAll('meter')) {
@@ -110,6 +114,7 @@ function transport(play,reset=false) {
   playing=play
   if(reset) {
     position=0; armed=false
+    meterRack(main,{levels:{}})
     main.querySelectorAll('meter').forEach(el=>el.value=0)
   }
   audio.send({play,reset})
@@ -184,6 +189,8 @@ function selectStep(el,toggle) {
   main.querySelector('[data-row="'+ui.row+'"] [data-step="'+ui.step+'"]').focus({preventScroll:true})
 }
 main.oncontextmenu=e=>{
+  const module=e.target.closest('.module')
+  if(module) {e.preventDefault();module.querySelector('.more').click();return}
   const pad=e.target.closest('[data-step]')
   if(pad) {e.preventDefault(); selectStep(pad,false)}
 }
@@ -200,6 +207,13 @@ main.onclick=e=>{
   if(clip!==undefined) { ui.slot=Number(clip); ui.row=r; if(t.clips[ui.slot]<0)t.clips[ui.slot]=p.pattern }
   if(assign!==undefined) t.clips[ui.slot]=Number(assign)
   switch(act) {
+    case 'tools': ui.tools=ui.tools===(fx||t).id ? null : (fx||t).id; break
+    case 'switch': {
+      const {key,value}=el.dataset
+      const params=(fx||t).params
+      params[key]=value===undefined?Number(!params[key]):Number(value)
+      break
+    }
     case 'tap': return tap(r)
     case 'mute': case 'solo': t[act]=!t[act]; break
     case 'toggle': s.on=!s.on; break
@@ -261,8 +275,13 @@ function setSlider(el) {
   if(param) {
     const spec=modules.get(u.type).parameters[param]
     u.params[param]=value
-    if(el.nextElementSibling)el.nextElementSibling.textContent=format(value,spec)
-    if(u===t)scope(el.closest('article').querySelector('canvas'),t)
+    const module=el.closest('.module')
+    const extra=module.querySelector('.params [data-param="'+param+'"]')
+    if(extra) {
+      extra.value=value
+      if(extra.nextElementSibling)extra.nextElementSibling.textContent=format(value,spec)
+    }
+    refreshPanel(module,u)
   } else if(mix) {
     if(t) t[mix]=value
     else p.master=value
@@ -283,7 +302,10 @@ main.onchange=e=>{
   const val=Math.max(Number(el.min||0),Math.min(Number(el.max||Infinity),Math.round(Number(el.value))))
   if(prop) p[prop]=val
   if(note) p.tracks[ui.row].patterns[p.pattern][ui.step][note]=val
-  if(source!==undefined) p.tracks[rowIndex(el)].fx[fxIndex(el)].source=el.value
+  if(source!==undefined) {
+    p.tracks[rowIndex(el)].fx[fxIndex(el)].source=el.value
+    commit(); return
+  }
   if(param && el.tagName==='SELECT') setSlider(el)
   if(note || prop==='swing') el.value=val
   if(note) {

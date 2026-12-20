@@ -55,6 +55,8 @@ export function validate(p) {
     check(typeof u.id==='string' && /^[a-z0-9-]{1,64}$/i.test(u.id) && !ids.has(u.id))
     ids.add(u.id)
     const m = modules.get(u.type)
+    // Older CL-4 projects used a fixed four-impulse clap.
+    if(u.type==='elev-cl4' && !Object.hasOwn(u.params,'voices')) u.params.voices=4
     check(m?.kind===kind && Object.keys(u.params).length===Object.keys(m.parameters).length)
     for (const [k,v] of Object.entries(m.parameters)) {
       range(u.params[k],v.min,v.max)

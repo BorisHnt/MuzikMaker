@@ -28,12 +28,18 @@ class Studio extends AudioWorkletProcessor {
     e.render(out,this.playing)
     if(currentFrame>=this.next) {
       this.next = currentFrame+sampleRate/40
-      const levels = {}
+      const levels = {}, effects = {}
       for(const [id,row] of e.tracks) {
         levels[id] = row.peak
+        for(const [key,dsp] of row.units) {
+          if(dsp.id==='vector-cp2'||dsp.id==='vector-ld1'||dsp.id==='dither-bx8') {
+            effects[key]={input:dsp.inputPeak,peak:dsp.displayPeak,reduction:dsp.reductionDb}
+            dsp.inputPeak=dsp.displayPeak=0
+          }
+        }
         row.peak = 0
       }
-      this.port.postMessage({position:e.frame/e.duration,levels,master:e.peak})
+      this.port.postMessage({position:e.frame/e.duration,levels,effects,master:e.peak})
       if(this.playing || e.peak>0.00001) this.lastSound=currentFrame
       else if(currentFrame-this.lastSound>sampleRate*8) this.awake=false
       e.peak = 0
