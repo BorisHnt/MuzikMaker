@@ -142,13 +142,24 @@ export class Module {
   }
 }
 function makeVoice(){return {active:false,pan:0,side:0,id:null,note:60,target:60,glide:0,glideTotal:0,glideStart:60,velocity:1,t:0,phase:new Float64Array(48),data:new Float64Array(96),f1:new Biquad(),f2:new Biquad(),low:new OnePole(),high:new OnePole(),env:new ADSR(),fenv:new ADSR(),lastL:0,lastR:0,fadeL:0,fadeR:0,fade:0,choke:0,chokeTotal:0,level:0};}
+// All voice banks allocate identical state. Copy into the spare voice's own
+// buffers so its filters, oscillators and envelopes evolve independently.
+function copyVoiceState(to,from) {
+  for(const key of Object.keys(from)) {
+    const value=from[key];
+    if(ArrayBuffer.isView(value))to[key].set(value);
+    else if(value&&typeof value==='object'&&!Object.isFrozen(value))copyVoiceState(to[key],value);
+    else to[key]=value;
+  }
+}
 export class VoiceEngine extends Module {
   constructor(id,schema,poly=8){super(id,'instrument',{...schema,...INST});this.poly=poly;}
   allocate(){this.voices=Array.from({length:this.poly},()=>makeVoice());this.voiceAllocate();this.glideGainFrames=Math.max(1,Math.round(.004*this.fs));this.tailFrames=Math.ceil((this.schema.release?.max??0)*this.fs);}
   voiceAllocate(){}
-  resetState(){for(const v of this.voices){v.active=false;v.id=null;v.fade=0;v.level=0;v.lastL=v.lastR=0;}this.voiceReset();}
+  resetState(){for(const v of this.voices){v.active=false;v.id=null;v.fade=0;v.level=0;v.lastL=v.lastR=0;v.transitionFrame=-1;}this.voiceReset();}
   voiceReset(){}
   startVoice(v,e){const oldL=v.active?v.lastL:0,oldR=v.active?v.lastR:0;v.active=true;v.pan=v.side=0;v.id=e.id??e.note??60;v.note=v.target=clamp(Number.isFinite(e.note)?e.note:60,-24,156);v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);v.t=0;v.glide=v.glideTotal=0;v.choke=v.chokeTotal=0;v.phase.fill(0);v.data.fill(0);v.f1.reset();v.f2.reset();v.low.reset();v.high.reset();v.env.reset();v.fenv.reset();v.env.on();v.fenv.on();v.fadeL=oldL;v.fadeR=oldR;v.fade=(oldL!==0||oldR!==0)?Math.round(.003*this.fs):0;v.lastL=v.lastR=0;v.level=0;this.articulation(v,e);this.setup(v,e);
+    v.transitionFrame=-1;
     if(Number.isFinite(e.glideStart)&&e.glideSteps>v.ageSteps) {
       v.glideStart=clamp(e.glideStart,-24,156);
       v.glideSteps=e.glideSteps;
@@ -173,10 +184,30 @@ export class VoiceEngine extends Module {
     if(!v.glide&&!v.glideSteps)v.note=v.target;
   }
   allowsVoiceTransition(){return true;}
+  voiceLimit(){return this.voices.length;}
   transition(e) {
-    const v=this.allowsVoiceTransition()&&this.voices.find(v=>v.active&&!v.choke&&v.env.stage!==4&&v.id===e.fromId);
-    if(!v){this.noteOn(e);return;}
-    const from=v.note+v.renderedBend, gain=v.renderedGain;
+    if(!this.allowsVoiceTransition()){this.noteOn(e);return;}
+    let v=this.voices.find(v=>v.active&&!v.choke&&v.env.stage!==4&&v.id===e.fromId);
+    let from,gain;
+    if(v) {
+      from=v.note+v.renderedBend;
+      gain=v.renderedGain;
+      v.transitionFrame=this.frame;
+      v.transitionId=e.fromId;
+      v.transitionPitch=from;
+    }else{
+      const source=this.voices.find(v=>v.active&&v.transitionFrame===this.frame&&v.transitionId===e.fromId);
+      if(!source){this.noteOn(e);return;}
+      const limit=this.voiceLimit();
+      v=this.voices.find((v,i)=>i<limit&&!v.active)||
+        this.voices.find((v,i)=>i<limit&&v.env.stage===4);
+      if(!v)return;
+      copyVoiceState(v,source);
+      v.transitionFrame=-1;
+      v.fade=0;
+      from=source.transitionPitch;
+      gain=0;
+    }
     v.id=e.id;
     v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);
     this.articulation(v,e);

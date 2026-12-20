@@ -118,6 +118,7 @@ export default class NexusF4 extends MonoEngine{
 
   legatoEnabled() {return this.p.voiceMode===2}
   allowsVoiceTransition() {return this.p.schemaVersion!==2||this.p.voiceMode===0}
+  voiceLimit() {return this.p.schemaVersion===2?this.p.voiceCount:8}
 
   noteOn(e) {
     const p=this.p, modern=p.schemaVersion===2
@@ -132,7 +133,7 @@ export default class NexusF4 extends MonoEngine{
     }
     if(this.mono)this.heldCount=0
     this.mono=false
-    const limit=modern?p.voiceCount:8
+    const limit=this.voiceLimit()
     let best=this.voices[0]
     for(let i=0;i<limit;i++) {
       const v=this.voices[i]

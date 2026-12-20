@@ -20,7 +20,7 @@ function convertPatterns(project,source,destination) {
     const steps=blankPattern(destination)
     for(const note of pattern) {
       const index=Math.floor(note.start), step=steps[index]
-      if(step.on&&step.velocity>=note.velocity)continue
+      if(!step||step.on&&step.velocity>=note.velocity)continue
       step.on=true
       step.velocity=note.velocity
       step.accent=note.accent
@@ -40,6 +40,9 @@ export function replaceInstrument(project,id,type,{convert=false}={}) {
   const destination=track(type,0)
   const differentFamily=isSynth(source)!==isSynth(destination)
   if(differentFamily&&!convert)throw Error('Changing families requires converting the notes or drum hits')
+  if(differentFamily&&isSynth(source)&&(Object.values(source.midiPeriods??{}).some(n=>n>32)||
+    source.clips.some(c=>c.period>32)||source.patterns.some(notes=>notes?.some(n=>n.start>=32))))
+    throw Error('A long MIDI pattern exceeds the drum sequencer cycle')
 
   // Use fresh instrument state, including Morphogen genomes and the Pulse
   // schema version. Keep track identity, the FX chain and all clip positions.
@@ -48,6 +51,7 @@ export function replaceInstrument(project,id,type,{convert=false}={}) {
     ...destination,id:source.id,name:source.name,mute:source.mute,solo:source.solo,
     gain:source.gain,pan:source.pan,fx:source.fx,clips:source.clips,patterns
   }
+  if(!differentFamily&&source.midiPeriods)replacement.midiPeriods=source.midiPeriods
   replacement.params.level=source.params.level
   project.tracks[index]=replacement
   if(project.lanes) {

@@ -1,5 +1,5 @@
 import { blankPattern, isSynth, modules, uid, MAX_TRACKS } from './project.js'
-import { MAX_PATTERNS, MAX_STEPS, endOf, ordered } from './timeline.js'
+import { MAX_MIDI_NOTES, MAX_MIDI_STEPS, MAX_PATTERNS, MAX_STEPS, endOf, sourcePeriod, ordered } from './timeline.js'
 import { duplicateClips, extend, fits, moveClips, selection, trim } from './clips.js'
 import { targets } from './automation.js'
 import { canLinkGlide, isPolyphonic, removeGlideLink, renewNoteIds, setGlideLink } from './voice-leading.js'
@@ -66,14 +66,18 @@ function copyOrClearPattern(p,a,t,bank) {
     bank(row,to)
     const notes=copy&&row.patterns[from]?structuredClone(row.patterns[from]):blankPattern(row)
     if(copy&&isSynth(row))renewNoteIds(notes)
+    if(copy&&row.midiPeriods) {
+      if(row.midiPeriods[from]!==undefined)row.midiPeriods[to]=row.midiPeriods[from]
+      else delete row.midiPeriods[to]
+    }
     row.patterns[to]=notes
   }
 }
 
 function transformNotes(p,t,notes,a) {
   check(isSynth(t),'Not a synth')
-  const length=a.length??32
-  check(integer(length,1,32),'Invalid cycle length')
+  const length=a.length??sourcePeriod(p,t,a.pattern)
+  check(integer(length,1,MAX_MIDI_STEPS),'Invalid cycle length')
   const from=a.from??0,to=a.to??length
   check(Number.isFinite(from)&&Number.isFinite(to)&&from>=0&&to>from&&to<=length,'Invalid note range')
   const trans=a.transpose??0,factor=a.velocity_scale??1
@@ -105,6 +109,13 @@ export function extraOperation(p,a,{getTrack,getUnit,getClip,created,resolve,ban
     }
     case 'duplicate_track': duplicateTrack(p,getTrack(a.track),a,created);break
     case 'set_grid': assign(p,a,['division','length']);break
+    case 'set_midi_period': {
+      const t=getTrack(a.track)
+      check(isSynth(t)&&integer(a.length,1,MAX_MIDI_STEPS),'Choose a MIDI track and a period of 1–2,048 steps')
+      bank(t,a.pattern)
+      ;(t.midiPeriods??={})[a.pattern]=a.length
+      break
+    }
     case 'resize_song': {
       const end=a.length,old=p.arrangement
       check(integer(end,1,MAX_STEPS),'Invalid song length')
@@ -123,14 +134,14 @@ export function extraOperation(p,a,{getTrack,getUnit,getClip,created,resolve,ban
       check(isSynth(t)&&Array.isArray(a.notes)&&a.notes.length<=256,'Use up to 256 synth notes')
       const target=bank(t,a.pattern)
       const notes=a.notes.map(readNote)
-      check(a.replace!==false||target.length+notes.length<=256,'Maximum 256 notes per pattern')
+      check(a.replace!==false||target.length+notes.length<=MAX_MIDI_NOTES,`Maximum ${MAX_MIDI_NOTES} notes per pattern`)
       t.patterns[a.pattern]=a.replace===false?target.concat(notes):notes
       break
     }
     case 'edit_glide_links': {
-      const t=getTrack(a.track),length=a.length??p.length
+      const t=getTrack(a.track),length=a.length??sourcePeriod(p,t,a.pattern)
       check(isSynth(t)&&isPolyphonic(t),'Choose a polyphonic synth')
-      check(integer(length,1,32),'Invalid cycle length')
+      check(integer(length,1,MAX_MIDI_STEPS),'Invalid cycle length')
       check(Array.isArray(a.links)&&a.links.length>=1&&a.links.length<=64,'Choose 1–64 glide links')
       const notes=bank(t,a.pattern),byId=new Map(notes.map(n=>[n.id,n]))
       for(const link of a.links) {
@@ -140,7 +151,7 @@ export function extraOperation(p,a,{getTrack,getUnit,getClip,created,resolve,ban
         else {
           const source=byId.get(resolve(link.from))
           check(source&&canLinkGlide(source,note,length),'Choose an earlier source note or one that meets the destination at the loop boundary')
-          setGlideLink(notes,source,note)
+          setGlideLink(source,note)
           assign(note,link,['glide','curve'])
         }
       }

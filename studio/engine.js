@@ -1,9 +1,9 @@
-import { compileSong, endOf, localStep, songLength, songTime } from './timeline.js'
+import { compileSong, endOf, localStep, midiPeriod, patternSpan, songLength, songTime } from './timeline.js'
 import { Automation } from './automation.js'
 import { isSynth } from './project.js'
 import { createModule } from '../dsp/src/index.js'
 import { db, smoothCoef } from '../dsp/src/core.js'
-import { curvedProgress, defaultChordGlide, forwardLinks, glidePlan, isPolyphonic, matchVoices, touches } from './voice-leading.js'
+import { curvedProgress, defaultChordGlide, glideRoutes, glidePlan, isPolyphonic, matchVoices, touches } from './voice-leading.js'
 
 const stereo = () => [new Float32Array(128), new Float32Array(128)]
 const order = (a,b) => a.offset-b.offset||(a.priority??0)-(b.priority??0)
@@ -28,7 +28,7 @@ export class Engine {
     const frames = this.rate*240/p.bpm/p.division
     if (this.duration !== frames) this.frame = this.frame/(this.duration || frames)*frames
     this.duration = frames
-    this.steps = p.song?songLength(p):p.length
+    this.steps = p.song?songLength(p):patternSpan(p)
     if(Math.abs(this.position-previousTime)>1e-6) {
       this.frame=previousTime%this.steps*frames
       this.origin=0
@@ -58,22 +58,27 @@ export class Engine {
       }
       row.units = units
       row.track = t
+      row.period=midiPeriod(p,t)
       row.timeline=song?.[r]
       if(isSynth(t)) {
         row.polyphonic=isPolyphonic(t)
         row.seekPlan=null
-        row.glideLinks=row.polyphonic?t.patterns.map(notes=>notes&&forwardLinks(notes)):null
+        row.glideLinks=row.polyphonic?t.patterns.map(notes=>notes?.some(n=>n.slide&&n.glideFrom)?glideRoutes(notes):null):null
         row.score=t.patterns.map(notes=>{
           if(!notes)return null
-          const steps=Array.from({length:32},()=>[])
-          for(const note of notes) steps[Math.floor(note.start)].push(note)
-          for(const step of steps)step.sort((a,b)=>a.start-b.start)
+          const steps=new Map()
+          for(const note of notes) {
+            const step=Math.floor(note.start)
+            if(!steps.has(step))steps.set(step,[])
+            steps.get(step).push(note)
+          }
+          for(const step of steps.values())step.sort((a,b)=>a.start-b.start)
           return steps
         })
         // Release deleted notes, even when a pattern is cleared mid-playback.
         for(const held of row.pending) {
           const active=row.timeline?.[Math.floor(this.position)]
-          if(!row.score[held.pattern]?.[held.start].some(n=>n.id===held.source) ||
+          if(!row.score[held.pattern]?.get(held.start)?.some(n=>n.id===held.source) ||
             held.pattern!==(p.song?active?.pattern:p.pattern) || held.clip!==active?.id)
             held.end=0
         }
@@ -134,12 +139,13 @@ export class Engine {
       return step+(a+(b-a)*fraction)*p.swing/100
     }
     // When entering a trimmed phrase, sound notes already held at its new start.
-    const notes=chase?row.track.patterns[pattern]:row.score[pattern][n]
-    const period=clip?.period??p.length
+    const notes=chase?row.track.patterns[pattern]:row.score[pattern]?.get(n)
+    if(!notes?.length)return
+    const period=clip?.period??row.period
     const pitch=s=>Math.max(0,Math.min(127,s.note+s.detune+(clip?.transpose??0)))
     let group
     for(const s of notes) {
-      const destination=row.glideLinks?.[pattern]?.get(s.id)
+      const destination=row.glideLinks?.[pattern]?.outgoing.get(s.id)
       const linked=destination?.start<period&&destination.start-n<remaining
       const finish=linked?destination.start:s.start+Math.min(s.duration,period)
       if(chase&&(s.start>=n||finish<=n))continue
@@ -171,7 +177,8 @@ export class Engine {
     let links
     if(row.polyphonic&&!chase&&notes.some(({s})=>s.slide)) {
       const sources=row.pending.filter(h=>touches(h.end,at)).map(h=>({id:h.source,pitch:h.endPitch,voice:h.id}))
-      const destinations=notes.filter(({s})=>s.slide).map(({s,note})=>({id:s.id,pitch:note,glideFrom:s.glideFrom}))
+      const parents=row.glideLinks?.[pattern]?.parents
+      const destinations=notes.filter(({s})=>s.slide).map(({s,note})=>({id:s.id,pitch:note,glideFrom:parents?.get(s.id)??s.glideFrom}))
       links=matchVoices(sources,destinations)
     }
     for (const {s,end,note,elapsed,startPitch} of notes) {
@@ -205,14 +212,15 @@ export class Engine {
     if(index<(this.origin||0)) return
     const p = this.project
     const t = row.track
-    const step=p.song?songTime(p,index):index%p.length
+    const step=p.song?songTime(p,index):index%this.steps
     const clip=row.timeline?.[step]
     if(p.song&&!clip)return
-    const n=clip?localStep(clip,step):step
+    const n=clip?localStep(clip,step):step%row.period
     const pattern=clip?.pattern??p.pattern
     if(row.score) {
       const loop=p.arrangement?.loop
-      const remaining=clip?Math.min(endOf(clip),loop?.enabled?loop.end:this.steps)-step:Infinity
+      const remaining=clip?Math.min(endOf(clip),loop?.enabled?loop.end:this.steps)-step:
+        this.steps%row.period?this.steps-step:Infinity
       const seeking=this.seeking&&index===this.origin
       if(n&&(seeking||clip&&(step===clip.start||loop?.enabled&&step===loop.start)))
         this.scheduleNotes(row,index,pattern,n,clip,remaining,true,seeking)

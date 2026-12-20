@@ -6,7 +6,7 @@ import { applyPad, genetics, loadGenome, pads, saveGenome } from './genome.js'
 import { newNote, putNote } from './piano.js'
 import { Engine } from './engine.js'
 import { bounce } from './bounce.js'
-import { matchVoices } from './voice-leading.js'
+import { glideRoutes, matchVoices } from './voice-leading.js'
 
 const block=()=>[new Float32Array(128),new Float32Array(128)]
 function song(type) {
@@ -177,6 +177,55 @@ test('Seeking to or into a glide restores its pitch trajectory for real oscillat
       if(step<6)assert.ok(heard.at(-1).frequency>heard[0].frequency)
     }
   }
+})
+
+test('A held voice splits into independent pitches and a later destination continues the first branch',()=>{
+  for(const type of ['atlas-s2','nexus-f4','morphogen-bz']) {
+    const {p,t}=song(type)
+    p.length=8
+    const source=newNote(0,60)
+    const low={...newNote(2,55,2),slide:true,glideFrom:source.id,curve:0,glide:1}
+    const high={...newNote(2,72,3),slide:true,glideFrom:source.id,curve:1,glide:3}
+    const next={...newNote(5,52),slide:true,glideFrom:source.id,glide:1}
+    t.patterns[0]=[source,high,low,next]
+    assert.equal(glideRoutes(t.patterns[0]).parents.get(next.id),low.id)
+    const e=new Engine(48000),out=block(),events=[]
+    e.update(p)
+    const synth=e.tracks.get(t.id).units.get(t.id),onEvent=synth.onEvent.bind(synth)
+    synth.onEvent=event=>{
+      onEvent(event)
+      if(event.type==='noteTransition') {
+        const voice=synth.voices.find(v=>v.id===event.id)
+        events.push({note:event.note,from:event.fromId,id:event.id,phase:[...voice.phase],amp:voice.env.value,t:voice.t})
+      }
+    }
+    while(e.frame<15100)e.render(out,true)
+    assert.equal(events.length,2,type)
+    assert.equal(events[0].from,events[1].from,type)
+    assert.deepEqual(events[0].phase,events[1].phase,type)
+    assert.equal(events[0].amp,events[1].amp,type)
+    assert.equal(events[0].t,events[1].t,type)
+    const lowVoice=synth.voices.find(v=>v.target===55),highVoice=synth.voices.find(v=>v.target===72)
+    assert.ok(lowVoice.note<59&&highVoice.note>60,type)
+    assert.notEqual(lowVoice.phase,highVoice.phase,type)
+    while(e.frame<30500)e.render(out,true)
+    assert.equal(events.at(-1).from,events.find(event=>event.note===55).id,type)
+    assert.equal(events.at(-1).note,52,type)
+  }
+})
+
+test('Pitch motion reaches the grains that were already sounding in Morphogen',()=>{
+  const synth=createModule('morphogen-bz',{params:{chaos:0,granular:1,spectral:0,fm:0,grainSize:.25}})
+  const out=block()
+  synth.process([],out,[{type:'noteOn',offset:0,id:'pad',note:60}])
+  const grain=synth.voices[0].grains[0],initial=grain.pos,age=grain.age
+  const n=synth.grainSource.length
+  synth.process([],out,[])
+  const base=(grain.pos-initial+n)%n, prior=grain.pos
+  synth.process([],out,[{type:'glide',offset:0,id:'pad',note:72,seconds:0}])
+  const pitched=(grain.pos-prior+n)%n
+  assert.equal(grain.age,age+256)
+  assert.ok(Math.abs(pitched/base-2)<1e-8)
 })
 
 test('Piano note replacement and imports reject malformed notes and genomes',()=>{

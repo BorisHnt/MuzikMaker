@@ -103,7 +103,7 @@ Unités : Hz, seconde (pas milliseconde), dB, demi-ton MIDI fractionnaire, ratio
 
 ### Notes, Fluid Pitch, automation
 
-Événements : `trigger`, `noteOn`, `noteOff`, `allNotesOff`, `glide`, `param` (cœur seulement). Une note a un identifiant unique au sein de l'instance. Pitch fractional MIDI, vélocité 0..1, glide avec `seconds`. Le glide applique une interpolation smoothstep en demi-tons, sans relancer la voix. Le host est responsable du mapping temps musical → frame et des offsets microtonaux. Bass et Acid gèrent la priorité dernière touche et les notes liées ; FM/Atlas offrent une enveloppe par voix.
+Événements acceptés par l’adaptateur audio Web `trigger`, `noteOn`, `noteOff`, `allNotesOff`, `glide` et `noteTransition`. Le cœur accepte également `param`. Une note a un identifiant unique au sein de l'instance. La hauteur utilise des numéros MIDI fractionnaires et la vélocité va de 0 à 1. `glide` travaille sur une voix avec une durée en secondes. `noteTransition` relie `fromId` à un nouvel `id` avec une hauteur `note`, une durée `glideSteps` et une courbe `curve`. Sur les synthés polyphoniques, plusieurs transitions simultanées depuis la même voix héritent de sa phase et de son enveloppe, dans la limite des voix disponibles. Le host convertit le temps musical en échantillons.
 
 ```js
 [{type:'noteOn',offset:0,id:'lead-1',note:60,velocity:.8},

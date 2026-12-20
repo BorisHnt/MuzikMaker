@@ -7,16 +7,17 @@ import { harmonicKeys } from '../dsp/src/instruments/pulse-parameters.js'
 import { connectMCP } from './mcp-client.js'
 import { editProject as remoteEdit, projectInfo, catalogInfo, readAutomation, revision } from './mcp-commands.js'
 import { bindTimeline } from './arrange-controls.js'
-import { byId, endOf, localStep, MAX_PATTERNS, patternCount, patternName, upgrade } from './timeline.js'
+import { byId, endOf, localStep, MAX_MIDI_NOTES, MAX_PATTERNS, midiPeriod, patternCount, patternName, patternSpan, upgrade } from './timeline.js'
 import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
 import { views, format } from './views.js'
 import { keys, root, newNote, putNote, editRoll, quantize, unlinkRollGlide } from './piano.js'
-import { defaultChordGlide, isPolyphonic, removeNote, renewNoteIds, setGlideLink } from './voice-leading.js'
+import { defaultChordGlide, isPolyphonic, newChordGlide, removeNote, renewNoteIds, setGlideLink } from './voice-leading.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
 import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
 import { bindEffectOrder, moveEffect } from './fx-order.js'
 import { Audio } from './audio.js'
+import { setMidiCycle } from './clips.js'
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
 const $ = s=>document.querySelector(s)
@@ -204,7 +205,10 @@ function lightKeys() {
   })
 }
 function recordTarget(t) {
-  if(!p.song)return {start:Math.round(position)%p.length,pattern:p.pattern,period:p.length,elapsed}
+  if(!p.song) {
+    const period=midiPeriod(p,t)
+    return {start:Math.round(position)%period,pattern:p.pattern,period,elapsed}
+  }
   const c=t.clips.find(c=>c.start<=position&&position<endOf(c))
   if(!c){notify('Create a clip here before recording');return}
   const at=Math.min(endOf(c)-1,Math.round(position))
@@ -233,7 +237,7 @@ function release(key) {
     const {start,period}=voice.record
     const length=Math.max(1,Math.min(period,Math.round(elapsed-voice.record.elapsed)))
     const note=newNote(start,voice.note,length)
-    if(!putNote(t.patterns[voice.record.pattern],note))return notify('Maximum 256 notes')
+    if(!putNote(t.patterns[voice.record.pattern],note))return notify(`Maximum ${MAX_MIDI_NOTES} notes`)
     ui.note=note.id
     commit()
   }
@@ -415,11 +419,11 @@ main.onclick=e=>{
       if(start>editProject().length-1/64)return notify('No space after this note')
       const copy={...selected,id:uid(),start}
       if(copy.glideFrom)copy.glideFrom=null
-      if(!putNote(listNotes,copy))return notify('Maximum 256 notes')
+      if(!putNote(listNotes,copy))return notify(`Maximum ${MAX_MIDI_NOTES} notes`)
       ui.note=copy.id;break
     }
     case 'quantize': if(!quantize(editProject(),ui))return notify('Quantize would overlap identical pitches');break
-    case 'noteSlide': selected.slide=!selected.slide;selected.glide??=defaultChordGlide;ui.lane='pitch';break
+    case 'noteSlide': selected.slide=!selected.slide;selected.glide??=newChordGlide;ui.lane='pitch';break
     case 'hearPitch':
       if(selected)hearPitch(t,selected,el.dataset.startPitch)
       return
@@ -427,7 +431,7 @@ main.onclick=e=>{
       if(!selected||!isPolyphonic(t))return
       const chord=listNotes.filter(n=>n.start===selected.start)
       const enabled=!chord.every(n=>n.slide)
-      for(const n of chord){n.slide=enabled;n.glide??=defaultChordGlide}
+      for(const n of chord){n.slide=enabled;n.glide??=newChordGlide}
       ui.lane='pitch'
       break
     }
@@ -524,7 +528,11 @@ main.onclick=e=>{
       for(const row of p.tracks) {
         while(row.patterns.length<=i)row.patterns.push(null)
         row.patterns[i]=structuredClone(row.patterns[p.pattern])
-        if(isSynth(row))renewNoteIds(row.patterns[i])
+        if(isSynth(row)) {
+          renewNoteIds(row.patterns[i])
+          if(row.midiPeriods?.[p.pattern]!==undefined)row.midiPeriods[i]=row.midiPeriods[p.pattern]
+          else if(row.midiPeriods)delete row.midiPeriods[i]
+        }
       }
       p.pattern=i
     })
@@ -665,11 +673,26 @@ main.onchange=e=>{
   if(prop==='pattern'){selectPattern(p,val);p.song=false;ui.note=null;commit();return}
   if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
   if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
+  if(el.hasAttribute('data-midi-jump')) {
+    const roll=main.querySelector('.roll'),score=roll.querySelector('.score')
+    roll.scrollLeft=(val-1)*p.division*score.offsetWidth/editProject().length
+    return
+  }
+  if(el.matches('[data-midi-bars],[data-midi-steps]')&&el.value) {
+    const pattern=editProject().pattern,clip=ui.view==='arranger'&&ui.editor==='clip'?byId(t,ui.clip):null
+    const length=el.hasAttribute('data-midi-bars')?val*p.division:val
+    try {
+      if(clip)setMidiCycle(p,t,clip,length)
+      else (t.midiPeriods??={})[pattern]=length
+    }catch(error){commit();return notify(error.message)}
+    commit()
+    return
+  }
   if(el.hasAttribute('data-glide-source')) {
     const notes=t.patterns[editProject().pattern]
     const n=notes.find(n=>n.id===ui.note), from=notes.find(n=>n.id===el.value)
     if(n) {
-      if(from)setGlideLink(notes,from,n)
+      if(from)setGlideLink(from,n)
       else if(!el.value)n.glideFrom=null
       commit()
     }
@@ -889,7 +912,7 @@ function focusStudio(args) {
 }
 
 function seekFromMcp(step) {
-  const limit=p.song?p.arrangement.length:p.length
+  const limit=p.song?p.arrangement.length:patternSpan(p)
   if(!Number.isInteger(step)||step<0||step>=limit)throw Error('Invalid seek step')
   if(p.song&&p.arrangement.loop.enabled&&step>=p.arrangement.loop.end)throw Error('Disable the loop to seek beyond its end')
   stopAudition()

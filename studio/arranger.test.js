@@ -106,6 +106,7 @@ test('Trim, repeat, split and loop share local time with sample automation',()=>
   const right=splitClip(p,t,c,13)
   assert.deepEqual([c.offset,right.offset],[3,5])
   const lane=makeLane(p,'mix:'+t.id+'/gain',right.pattern)
+  assert.equal(lane.points.at(-1).at,right.period)
   Object.assign(lane.points[0],{value:-16})
   Object.assign(lane.points[1],{value:0})
   p.lanes=[lane]
@@ -115,7 +116,7 @@ test('Trim, repeat, split and loop share local time with sample automation',()=>
   for(let i=0;i<128;i++) {
     const pos=songTime(p,13+i/16)
     assert.equal(pos,13+(i%64)/16)
-    assert.equal(automation.buses.get('mix:'+t.id).gain[i],localStep(map[Math.floor(pos)],pos)-16)
+    assert.equal(automation.buses.get('mix:'+t.id).gain[i],-16+16*localStep(map[Math.floor(pos)],pos)/right.period)
   }
   const wav=bounce(p,24000)
   p.arrangement.loop.enabled=false
@@ -150,4 +151,24 @@ test('Invalid timeline and clip references cannot reach the engine',()=>{
   }
   p.arrangement.loop.end=0
   assert.throws(()=>validate(p))
+})
+
+test('A 64-bar MIDI source plays beyond step 32 and survives copy and reopening',()=>{
+  const p=setup('atlas-s2'),t=p.tracks[0]
+  p.division=32
+  const length=64*p.division
+  const clip=insertClip(p,t,0,length)
+  const bass=newNote(0,60,8),last=newNote(length-4,72,4)
+  t.patterns[clip.pattern].push(bass,last)
+  assert.equal(clip.period,length)
+  assert.equal(t.midiPeriods[clip.pattern],length)
+  const [copy]=duplicateClips(p,[{row:0,c:clip}])
+  assert.equal(copy.period,length)
+  assert.equal(t.midiPeriods[copy.pattern],length)
+  const loaded=validate(JSON.parse(JSON.stringify(p))),e=new Engine(48000)
+  e.update(loaded)
+  e.seek(length-4)
+  e.render([new Float32Array(128),new Float32Array(128)],true)
+  const voice=e.tracks.get(t.id).units.get(t.id).voices.find(v=>v.active)
+  assert.equal(voice.note,72)
 })

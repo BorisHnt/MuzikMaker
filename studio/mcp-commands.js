@@ -10,8 +10,8 @@ import { pulsePresets } from '../dsp/src/instruments/pulse-parameters.js'
 import { applyPulsePreset } from './pulse.js'
 import { applyPad, genetics, loadGenome, modes, pads, saveGenome } from './genome.js'
 import { moveEffect } from './fx-order.js'
-import { upgrade, MAX_PATTERNS, MAX_STEPS, songLength, endOf, ordered } from './timeline.js'
-import { extend, fits, insertClip, moveClips, splitClip, unlinkClip } from './clips.js'
+import { upgrade, MAX_MIDI_NOTES, MAX_MIDI_STEPS, MAX_PATTERNS, MAX_STEPS, sourcePeriod, songLength, endOf, ordered } from './timeline.js'
+import { extend, fits, growMidiCycle, insertClip, moveClips, rememberMidiCycle, splitClip, unlinkClip } from './clips.js'
 import { validate, selectPattern, blankPattern, instruments, modules, track, makeModule, isSynth, uid, MAX_TRACKS } from './project.js'
 import { newNote } from './piano.js'
 import { targets, makeLane } from './automation.js'
@@ -44,6 +44,9 @@ export async function projectInfo(p,args={}) {
   check(args.track===undefined||t,'Unknown track')
   check(!args.detail||t,'Specify a track UUID for detailed patterns')
   check(args.pattern===undefined||args.detail&&integer(args.pattern,0,MAX_PATTERNS-1),'Specify a track and detail=true to read a pattern')
+  const from=args.from??0,to=args.to??MAX_MIDI_STEPS
+  check((args.from===undefined&&args.to===undefined)||args.pattern!==undefined&&numeric(from,0,MAX_MIDI_STEPS)&&numeric(to,from,MAX_MIDI_STEPS),
+    'Specify a pattern and a valid step range')
   const filtered=!!args.track_only
   check(!filtered||t,'Specify a track UUID')
   const specs=targets(p), row=t?p.tracks.indexOf(t):null
@@ -64,7 +67,9 @@ export async function projectInfo(p,args={}) {
     .filter(([,target])=>!filtered||target.row===row)
     .map(([id,{name,key,spec}])=>({id,name,key,min:spec.min,max:spec.max,step:spec.step}))
   if(args.detail) {
-    const read=args.pattern===undefined?{patterns:t.patterns}:{pattern:args.pattern,events:t.patterns[args.pattern]??null}
+    const notes=t.patterns[args.pattern]
+    const events=notes?.filter((n,i)=>{const start=isSynth(t)?n.start:i;return start>=from&&start<to})??null
+    const read=args.pattern===undefined?{patterns:t.patterns}:{pattern:args.pattern,period:sourcePeriod(p,t,args.pattern),events}
     result.detail={id:t.id,...read,...(t.genomes?{patch:JSON.parse(saveGenome(t))}:{}),
       lanes:(p.lanes||[]).filter(l=>destination(l.target)?.row===row&&(args.pattern===undefined||l.scope==='song'||l.scope===args.pattern))}
   }
@@ -117,7 +122,7 @@ export async function editProject(current,args) {
     if(own(a,'glideFrom'))n.glideFrom=a.glideFrom===null?null:resolve(a.glideFrom)
   }
   const readNote=a=>{
-    check(a&&numeric(a.start,0,32-1/64)&&integer(a.note,12,119)&&numeric(a.duration,1/64,32),'Invalid note')
+    check(a&&numeric(a.start,0,MAX_MIDI_STEPS-1/64)&&integer(a.note,12,119)&&numeric(a.duration,1/64,MAX_MIDI_STEPS),'Invalid note')
     const n=newNote(a.start,a.note,a.duration)
     assign(n,a,noteArticulation)
     assignGlideSource(n,a)
@@ -234,7 +239,7 @@ export async function editProject(current,args) {
       }
       case 'add_note': {
         const t=getTrack(a.track);check(isSynth(t),'Not a synth')
-        const b=bank(t,a.pattern);check(b.length<256&&!b.some(n=>n.start===a.start&&n.note===a.note),'Note limit or duplicate note')
+        const b=bank(t,a.pattern);check(b.length<MAX_MIDI_NOTES&&!b.some(n=>n.start===a.start&&n.note===a.note),'Note limit or duplicate note')
         const n=readNote(a)
         b.push(n);created(a,n.id);break
       }
@@ -256,6 +261,7 @@ export async function editProject(current,args) {
         if(a.pattern!==undefined)bank(t,a.pattern)
         const c=insertClip(p,t,a.start,a.length,a.pattern)
         assign(c,a,['name','period','offset','transpose','velocity'])
+        if(isSynth(t)&&a.pattern===undefined)t.midiPeriods[c.pattern]=c.period
         created(a,c.id)
         break
       }
@@ -266,6 +272,8 @@ export async function editProject(current,args) {
         const next={...c}
         assign(next,a,changes)
         check(integer(next.start,0,MAX_STEPS-1)&&integer(next.length,1,MAX_STEPS-next.start),'Invalid clip range')
+        if(!own(a,'period')&&!own(a,'pattern'))growMidiCycle(p,t,c,next)
+        const periodChanged=next.period!==c.period
         const to=a.destination?getTrack(a.destination):t
         if(to!==t||a.copy) {
           check(!own(a,'pattern'),'Change the pattern in a separate edit after moving or copying')
@@ -274,12 +282,14 @@ export async function editProject(current,args) {
           next.pattern=moved.pattern
           check(fits(to,next,new Set([moved.id])),'Choose an empty range')
           Object.assign(moved,next)
+          if(periodChanged)rememberMidiCycle(to,moved)
           created(a,moved.id)
         } else {
           if(a.pattern!==undefined)bank(t,a.pattern)
           check(fits(t,next,new Set([c.id])),'Choose an empty range')
           Object.assign(c,next)
           if(a.unlink)unlinkClip(p,t,c)
+          if(periodChanged)rememberMidiCycle(t,c)
         }
         to.clips.sort(ordered)
         extend(p,endOf(next))

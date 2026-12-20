@@ -7,7 +7,7 @@ for(const info of catalog){
     constructor(options){super();const seed=options.processorOptions?.seed??1;this.core=createModule(info.id,{sampleRate,maxFrames:4096,seed});this.queue=[];this.events=[];this.dropped=0;this.nextMeter=0;
       this.port.onmessage=({data})=>{
         if(data?.type==='schedule'&&Array.isArray(data.events)){for(const e of data.events){if(this.queue.length>=4096){this.dropped++;break;}
-          if(!Number.isSafeInteger(e.frame)||e.frame<0||!['noteOn','noteOff','trigger','glide','allNotesOff'].includes(e.type)){this.dropped++;continue;}this.queue.push({...e});}
+          if(!Number.isSafeInteger(e.frame)||e.frame<0||!['noteOn','noteTransition','noteOff','trigger','glide','allNotesOff'].includes(e.type)){this.dropped++;continue;}this.queue.push({...e});}
           this.queue.sort((a,b)=>a.frame-b.frame);
         }else if(data?.type==='reset'){this.queue.length=0;this.core.reset(data.seed??seed);}
         else if(data?.type==='genomes'&&typeof this.core.setGenomes==='function'){try{this.core.setGenomes(data.a,data.b);}catch(e){this.port.postMessage({type:'error',message:String(e)});}}

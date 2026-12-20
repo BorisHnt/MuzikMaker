@@ -1,5 +1,5 @@
 import { blankPattern, isSynth, uid } from './project.js'
-import { endOf, localStep, MAX_PATTERNS, MAX_STEPS, ordered, patternName } from './timeline.js'
+import { endOf, localStep, MAX_MIDI_BARS, MAX_PATTERNS, MAX_STEPS, ordered, patternName, sourcePeriod } from './timeline.js'
 import { targets } from './automation.js'
 import { renewNoteIds } from './voice-leading.js'
 
@@ -13,12 +13,34 @@ export function extend(p,end) {
   if(end>a.length)a.length=Math.min(MAX_STEPS,Math.ceil(end/p.division)*p.division)
 }
 
+export function setMidiCycle(p,t,clip,length) {
+  const next={...clip,period:length,offset:clip.offset%length}
+  if(clip.offset===0&&length>clip.period)next.length=Math.max(clip.length,length)
+  if(!fits(t,next,new Set([clip.id])))throw Error('Place the end of the MIDI phrase before the next clip')
+  Object.assign(clip,next)
+  ;(t.midiPeriods??={})[clip.pattern]=length
+  extend(p,endOf(clip))
+}
+
+export function growMidiCycle(p,t,clip,next) {
+  if(isSynth(t)&&clip.offset===0&&clip.period===clip.length&&next.length>clip.length)
+    next.period=Math.max(clip.period,Math.min(next.length,MAX_MIDI_BARS*p.division))
+}
+
+export function rememberMidiCycle(t,clip) {
+  if(isSynth(t)&&!t.clips.some(c=>c!==clip&&c.pattern===clip.pattern))
+    (t.midiPeriods??={})[clip.pattern]=clip.period
+}
+
 export function insertClip(p,t,start,length,pattern) {
-  const c={id:uid(),start,length,offset:0,period:pattern===undefined?Math.min(length,32):p.length,
+  const synth=isSynth(t)
+  const period=pattern===undefined?Math.min(length,synth?MAX_MIDI_BARS*p.division:32):sourcePeriod(p,t,pattern)
+  const c={id:uid(),start,length,offset:0,period,
     transpose:0,velocity:100,pattern:pattern??t.patterns.length}
   if(!fits(t,c))throw Error('Choose an empty range')
   if(c.pattern>=MAX_PATTERNS)throw Error('Maximum 1,024 patterns per track')
   t.patterns[c.pattern]??=blankPattern(t)
+  if(synth&&pattern===undefined)(t.midiPeriods??={})[c.pattern]=period
   c.name=t.name+' '+patternName(c.pattern)
   t.clips.push(c)
   t.clips.sort(ordered)
@@ -46,10 +68,13 @@ function prepareCopies(p,items,source=p) {
       if(spec!==original.get(lane.target).spec)throw Error('Destination cannot play this automation')
       lanes.push({...structuredClone(lane),id:uid(),scope:pattern,target})
     }
-    return {to,notes,pattern}
+    return {to,notes,pattern,period:from.midiPeriods?.[c.pattern]??c.period}
   })
   if((p.lanes?.length||0)+lanes.length>128)throw Error('Maximum 128 automation lanes')
-  for(const {to,notes} of copies)to.patterns.push(notes)
+  for(const {to,notes,pattern,period} of copies) {
+    to.patterns.push(notes)
+    if(isSynth(to))(to.midiPeriods??={})[pattern]=period
+  }
   if(lanes.length)(p.lanes??=[]).push(...lanes)
   return copies
 }
@@ -78,7 +103,7 @@ export function selection(p,ids) {
 
 export function copySelection(p,items) {
   // Retain only the selected scores and enough routing info to remap their curves.
-  const tracks=p.tracks.map(({id,type,params,fx,name})=>({id,type,params,fx,name,patterns:[]}))
+  const tracks=p.tracks.map(({id,type,params,fx,name,midiPeriods})=>({id,type,params,fx,name,midiPeriods,patterns:[]}))
   for(const {row,c} of items)tracks[row].patterns[c.pattern]=p.tracks[row].patterns[c.pattern]
   return structuredClone({items,source:{tracks,lanes:p.lanes}})
 }

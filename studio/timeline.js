@@ -1,6 +1,13 @@
 // Timeline coordinates are sequencer steps. Only the transport wraps time.
 export const MAX_STEPS=32768
 export const MAX_PATTERNS=1024
+export const MAX_MIDI_BARS=64
+export const MAX_MIDI_STEPS=MAX_MIDI_BARS*32
+export const MAX_MIDI_NOTES=8192
+export const midiPeriod=(p,t,pattern=p.pattern)=>t?.midiPeriods?.[pattern]??p.length
+export const patternSpan=p=>p.tracks.reduce((length,t)=>Math.max(length,midiPeriod(p,t)),p.length)
+export const sourcePeriod=(p,t,pattern)=>t.midiPeriods?.[pattern]??
+  t.clips.find(c=>c.pattern===pattern)?.period??p.length
 export const endOf=c=>c.start+c.length
 export const localStep=(c,at)=>(at-c.start+c.offset)%c.period
 export const songLength=p=>p.arrangement?.length??p.length*p.tracks[0].clips.length
@@ -55,7 +62,7 @@ export function validateTimeline(a,check,int) {
   }
 }
 
-export function validateClips(p,t,ids,check,int) {
+export function validateClips(p,t,ids,check,int,maxPeriod=32) {
   check(Array.isArray(t.clips) && Array.isArray(t.patterns) && Array.isArray(t.patterns[p.pattern]))
   int(t.patterns.length,1,MAX_PATTERNS)
   let next=0
@@ -65,7 +72,7 @@ export function validateClips(p,t,ids,check,int) {
     check(typeof c.name==='string' && c.name.trim() && c.name.length<=32)
     int(c.start,next,p.arrangement.length-1)
     int(c.length,1,p.arrangement.length-c.start)
-    int(c.period,1,32)
+    int(c.period,1,maxPeriod)
     int(c.offset,0,c.period-1)
     int(c.pattern,0,t.patterns.length-1)
     check(Array.isArray(t.patterns[c.pattern]))

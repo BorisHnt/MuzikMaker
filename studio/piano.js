@@ -1,6 +1,7 @@
 import { automationView } from './lanes.js'
 import { synths, uid } from './project.js'
-import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic,
+import { MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_MIDI_STEPS } from './timeline.js'
+import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic, newChordGlide,
   naturalEnd, removeGlideLink, removeNote, setGlideLink, touches } from './voice-leading.js'
 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
@@ -12,7 +13,7 @@ export function putNote(list,s) {
   const duplicate=list.findIndex(n=>s.start===n.start && s.note===n.note && s.id!==n.id)
   if(duplicate>=0)removeNote(list,duplicate)
   if(list.includes(s))return true
-  if(list.length>=256)return false
+  if(list.length>=MAX_MIDI_NOTES)return false
   list.push(s)
   return true
 }
@@ -85,6 +86,12 @@ export function piano(p,ui,name,model) {
   const base=root(t,ui),top=Math.min(119,base+rows-1)
   const visible=list.filter(s=>s.note>top-rows && s.note<=top && s.start<p.length)
   const selected=visible.find(s=>s.id===ui.note)
+  const counts=new Map(),ranks=new Map()
+  for(const n of [...visible].sort((a,b)=>a.start-b.start||a.note-b.note)) {
+    const rank=counts.get(n.start)??0
+    ranks.set(n.id,rank)
+    counts.set(n.start,rank+1)
+  }
   const polyphonic=isPolyphonic(t)
   const linkMode=polyphonic&&ui.tool==='glide'
   const glides=polyphonic?glidePlan(list,p.length):null
@@ -115,12 +122,14 @@ export function piano(p,ui,name,model) {
   return `<div class="heading piano-title"><div><h2>Piano roll</h2><small>${name} / ${model}</small></div>
     ${tool('select','Select')}${tool('draw','Draw')}${tool('glide','Glide')}
     <select data-piano="snap" aria-label="Snap">${[8,16,32,64,0].map(d=>`<option value="${d}" ${d===(ui.snap??p.division)?'selected':''}>${d?'Snap 1/'+d:'Free'}</option>`).join('')}</select>
-    <select data-piano="scale" aria-label="Scale">${Object.entries(scales).map(([k,[title]])=>`<option value="${k}" ${k===ui.scale?'selected':''}>${title}</option>`).join('')}</select></div>
+    <select data-piano="scale" aria-label="Scale">${Object.entries(scales).map(([k,[title]])=>`<option value="${k}" ${k===ui.scale?'selected':''}>${title}</option>`).join('')}</select>
+    <label>MIDI bars <input data-midi-bars type="number" min="1" max="${MAX_MIDI_BARS}" value="${Math.ceil(p.length/p.division)}"></label>
+    ${p.length>p.division*2?`<label>Go to bar <input data-midi-jump type="number" min="1" max="${Math.ceil(p.length/p.division)}" value="1"></label>`:''}</div>
     ${linkMode?'<small class="glide-help">Drag from a note’s right dot to another note’s left dot. Right-click a link to remove it.</small>':''}
     <div class="roll scroll" style="--steps:${p.length};--beat:${p.division/4};--snap:${ui.snap===0?1:gridSize(p,ui)}">
       <div class="paper" style="min-width:${p.length*23+64}px">
         <div class="key-label">NOTE<br>AUDITION</div>
-        <div class="ticks">${seq(p.length,i=>`<span data-col="${i}">${i%(p.division/4)===0?`<b>${String(1+Math.floor(i/(p.division/4))).padStart(2,'0')}</b>`:''}${i%(p.division/4)+1}</span>`)}</div>
+        <div class="ticks">${seq(p.length,i=>`<span data-col="${i}">${i%p.division===0?`<b>${String(1+Math.floor(i/p.division)).padStart(2,'0')}</b>`:''}${i%(p.division/4)+1}</span>`)}</div>
         <div class="ivory">${seq(rows,i=>`<button data-pitch="${top-i}" class="${pitch(top-i).includes('♯')?'black':''}">${pitch(top-i)}</button>`)}</div>
         <div class="score${linkMode?' glide-mode':''}" data-top="${top}">
           ${seq(rows,i=>`<div class="${allowed(ui,top-i)?'':'outside '}${(top-i)%12===0?'tonic':pitch(top-i).includes('♯')?'sharp':''}"></div>`)}
@@ -133,7 +142,7 @@ export function piano(p,ui,name,model) {
           const [min,max,step]=k==='velocity'?[1,127,1]:k==='bend'?[-12,12,.01]:[0,1,.01]
           const position=(v-min)/(max-min)*100
           const start=s.start*100/p.length
-          const offset=3+6*visible.filter(n=>n.start===s.start&&n.note<s.note).length
+          const offset=3+6*ranks.get(s.id)
           return `<input type="range" min="${min}" max="${max}" step="${step}" data-velocity="${s.id}" data-attribute="${k}" aria-label="${k} ${pitch(s.note)}" value="${v}" class="${s===selected?'selected':''}" style="left:calc(${start}% + ${offset}px);--v:${position}%">`
         }).join('')}</div>`}
       </div>
@@ -143,7 +152,7 @@ export function piano(p,ui,name,model) {
       <button data-auto-act="add" data-scope="${p.pattern}">+ Add lane</button></div>
     ${ui.lane==='automation'?automationView(p,ui,p.pattern):''}
     <div class="note-details">${selected?`<div><h2>${pitch(selected.note)}</h2><small>Step ${+(selected.start+1).toFixed(3)} / MIDI</small></div>
-    ${field('note','MIDI note',12,119)}${field('duration','Duration',1/64,32,'any')}${field('velocity','Velocity',1,127)}${field('detune','Fine pitch',-1,1,.01)}
+    ${field('note','MIDI note',12,119)}${field('duration','Duration',1/64,MAX_MIDI_STEPS,'any')}${field('velocity','Velocity',1,127)}${field('detune','Fine pitch',-1,1,.01)}
     <button data-act="noteSlide" aria-pressed="${selected.slide}">Glide</button>
     ${polyphonic&&chord.length>1?`<button data-act="chordGlide" aria-pressed="${chord.every(n=>n.slide)}">Glide chord</button>`:''}
     <button title="Accent" data-act="noteAccent" aria-pressed="${selected.accent}">Accent</button>
@@ -157,7 +166,7 @@ export function piano(p,ui,name,model) {
       ${polyphonic&&selected.slide&&chord.some(n=>n!==selected&&n.slide)?'<button data-act="chordGlideTiming">Apply timing to chord</button>':''}</div>`:''}
     ${selected&&ui.lane==='expression'?`<div class="note-details">${field('expression','End level',0,1,.01,1)}<small>Each voice fades from its original velocity to the selected fraction.</small></div>`:''}
     <div class="keys-bar"><button data-act="rack">Rack ↗</button><button data-act="clearRow">Clear track</button>
-    <button data-act="quantize">Quantize</button><label>Steps <input data-prop="length" type="number" min="1" max="32" value="${p.length}"></label>${keyboard(t,ui)}</div>`
+    <button data-act="quantize">Quantize</button><label>Steps <input data-midi-steps type="number" min="1" max="${Math.max(p.length,MAX_MIDI_BARS*p.division)}" value="${p.length}"></label>${keyboard(t,ui)}</div>`
 }
 
 function glideSource(list,note,length,match) {
@@ -215,7 +224,7 @@ function dragGlide(e,grid,list,source,length,ui,commit) {
     const note=target(ev)
     cancel()
     if(note) {
-      setGlideLink(list,source,note)
+      setGlideLink(source,note)
       ui.note=note.id
       ui.lane='pitch'
       commit()
@@ -259,7 +268,7 @@ export function editRoll(e,p,ui,preview,commit,notify) {
   const draft=old?{...old}:newNote(x(e),y(e),snap)
   if(ui.tool==='glide'){
     draft.slide=!draft.slide
-    draft.glide??=defaultChordGlide
+    draft.glide??=newChordGlide
     ui.lane='pitch'
   }
   const resize=!old||e.target.tagName==='I'
@@ -283,7 +292,7 @@ export function editRoll(e,p,ui,preview,commit,notify) {
   grid.onpointercancel=()=>commit()
   grid.onpointerup=()=>{
     if(old)Object.assign(old,draft)
-    if(!putNote(list,old||draft))notify('Maximum 256 notes per track and pattern')
+    if(!putNote(list,old||draft))notify(`Maximum ${MAX_MIDI_NOTES} notes per track and pattern`)
     else {ui.note=draft.id;preview(t,draft.note+draft.detune)}
     commit()
   }

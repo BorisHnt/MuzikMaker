@@ -125,6 +125,7 @@ export default class AtlasS2 extends MonoEngine {
 
   legatoEnabled() {return this.p.voiceMode===2}
   allowsVoiceTransition() {return this.p.schemaVersion!==2||this.p.voiceMode===0}
+  voiceLimit() {return this.p.schemaVersion===2?Math.min(this.p.voiceCount,64/unisonCount[this.p.unison]):defaultVoiceCount}
 
   noteOn(e) {
     const p=this.p, v2=p.schemaVersion===2
@@ -139,7 +140,7 @@ export default class AtlasS2 extends MonoEngine {
     }
     if(this.mono)this.heldCount=0
     this.mono=false
-    const limit=v2?Math.min(p.voiceCount,64/unisonCount[p.unison]):defaultVoiceCount
+    const limit=this.voiceLimit()
     let best=this.voices[0]
     for(let i=0;i<limit;i++) {
       const v=this.voices[i]

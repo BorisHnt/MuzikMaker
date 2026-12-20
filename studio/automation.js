@@ -1,5 +1,5 @@
 import { atlasMorphKeys } from '../dsp/src/instruments/atlas-parameters.js'
-import { compileSong, localStep, MAX_STEPS, patternCount, songLength, songTime } from './timeline.js'
+import { compileSong, localStep, MAX_MIDI_STEPS, MAX_STEPS, midiPeriod, patternCount, patternSpan, songLength, songTime } from './timeline.js'
 import { catalog } from '../dsp/src/index.js'
 import { clamp, lerp, P } from '../dsp/src/core.js'
 
@@ -28,11 +28,11 @@ export function targets(p) {
   return result
 }
 
-export function makeLane(p,target,scope) {
-  const {spec,value}=targets(p).get(target)
+export function makeLane(p,target,scope,length) {
+  const {spec,value,row}=targets(p).get(target)
   const point=at=>({at,value,curve:spec.step?'step':'linear',tension:.65})
   return {id:crypto.randomUUID(),target,scope,enabled:true,min:spec.min,max:spec.max,
-    points:[point(0),point(span(p,scope))]}
+    points:[point(0),point(scope==='song'?songLength(p):length??midiPeriod(p,p.tracks[row],scope))]}
 }
 
 export function validateLanes(p,ids,check) {
@@ -55,7 +55,7 @@ export function validateLanes(p,ids,check) {
     check(Array.isArray(l.points) && l.points.length>0 && l.points.length<=256)
     let last=-1
     for(const pt of l.points) {
-      check(Number.isFinite(pt.at) && pt.at>=0 && pt.at<= (l.scope==='song'?MAX_STEPS:32) && pt.at>last)
+      check(Number.isFinite(pt.at) && pt.at>=0 && pt.at<=(l.scope==='song'?MAX_STEPS:MAX_MIDI_STEPS) && pt.at>last)
       check(valid(pt.value) && pt.value>=l.min && pt.value<=l.max)
       check(curves.includes(pt.curve) && (!spec.step||pt.curve==='step'))
       check(Number.isFinite(pt.tension) && pt.tension>=0 && pt.tension<=1)
@@ -105,7 +105,7 @@ export class Automation {
       let control=grouped.get(lane.target)
       if(!control) {
         const samples=new Float64Array(128)
-        control={samples,row,base:value,patterns:[]}
+        control={samples,row,base:value,patterns:[],period:midiPeriod(p,p.tracks[row])}
         grouped.set(lane.target,control)
         if(!this.buses.has(id))this.buses.set(id,{})
         this.buses.get(id)[key]=samples
@@ -120,7 +120,7 @@ export class Automation {
       if(lane.scope==='song')control.song=lane
       else control.patterns[lane.scope]=lane
     }
-    this.length=span(p,p.song?'song':p.pattern)
+    this.length=patternSpan(p)
   }
 
   fill(frame,duration) {
@@ -137,7 +137,7 @@ export class Automation {
           const clip=this.song?.[c.row][Math.floor(at)]
           const lane=c.patterns[p.song?clip?.pattern:p.pattern]
           if(c.mask)c.mask[i]=lane?1:0
-          c.samples[i]=lane?valueAt(lane,clip?localStep(clip,at):at):c.base
+          c.samples[i]=lane?valueAt(lane,clip?localStep(clip,at):at%c.period):c.base
         }
       }
     }

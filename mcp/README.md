@@ -1,4 +1,4 @@
-# MuzikMaker MCP — v0.2
+# MuzikMaker MCP — v0.3
 
 ## Architecture
 
@@ -17,7 +17,7 @@
 
 Le Worker refuse l'accès tant que la clé n'est pas configurée. En cas de perte ou de fuite, remplacer le secret OWNER_KEY : les jetons existants deviennent invalides. La commande « Forget browser connection » retire seulement le jeton local de cet appareil. Ne pas partager le studio avec un utilisateur non autorisé par cette clé ; il s'agit d'une installation mono-propriétaire, pas d'un fournisseur d'identité généraliste.
 
-## Outils v0.2
+## Outils v0.3
 
 | Outil | Fonction |
 | --- | --- |
@@ -40,7 +40,9 @@ Dans `edit_project`, `remove_track` supprime une piste et `remove_tracks` suppri
 
 Pour glisser automatiquement entre deux accords sur un synthé polyphonique, faire commencer les notes d’arrivée au pas où se terminent les notes de départ. Régler `slide: true`, `glide` et `curve` sur les notes d’arrivée. Le moteur conserve les notes communes et minimise le déplacement des autres voix.
 
-`edit_glide_links` reproduit le tracé et le clic droit du piano roll. Chaque entrée `{"from":"source","to":"destination","glide":1.5,"curve":0.5}` lie deux UUID de notes ou deux alias créés par `add_note` dans le même lot. La voix se prolonge ou passe à sa destination au départ de la seconde note. Utiliser `{"from":null,"to":"destination"}` pour supprimer le lien et désactiver son glide. Pour repasser en automatique via `edit_note`, régler `glideFrom: null` et `slide: true`.
+`set_midi_period` règle un cycle MIDI indépendamment de la grille de batterie. En 1/16, utiliser `length: 1024` pour 64 mesures. Placer ce pattern dans un seul `add_clip` de 1 024 pas. En lecture, `get_project` avec `track`, `detail: true`, `pattern`, `from` et `to` peut retourner les notes d’une plage plutôt que le pattern complet.
+
+`edit_glide_links` reproduit le tracé et le clic droit du piano roll. Chaque entrée `{"from":"source","to":"destination","glide":1.5,"curve":0.5}` lie deux UUID de notes ou deux alias créés par `add_note` dans le même lot. Réutiliser la source pour des cibles simultanées crée une branche par destination, avec sa propre courbe. Utiliser `{"from":null,"to":"destination"}` pour supprimer le lien et désactiver son glide. Pour repasser en automatique via `edit_note`, régler `glideFrom: null` et `slide: true`.
 
 Par exemple, `list_modules` avec `{"module":"nexus-f4"}` donne les paramètres de Nexus. Utiliser l’identifiant de la piste comme `unit` dans `set_parameters` ou `reset_parameters`. Les anciens patches de Pulse, Atlas et Nexus gardent leur moteur Legacy tant que `schemaVersion` vaut 1. Charger un preset V2 ou régler `schemaVersion` à 2 pour exploiter le nouveau moteur.
 

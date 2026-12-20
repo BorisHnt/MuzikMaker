@@ -61,5 +61,5 @@ export function compileNexusGraph(params) {
     for(const dst of outgoing[order[i]])if(!--degree[dst])order.push(dst)
   }
   if(order.length!==4)throw Error('Nexus routing has an instantaneous cycle. Add a one-sample delay to a return.')
-  return {order,incoming,returns:[...returns]}
+  return Object.freeze({order,incoming,returns:[...returns]})
 }

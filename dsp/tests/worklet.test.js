@@ -24,5 +24,15 @@ test('worklet adapter wiring in simulated AudioWorklet scope (not real browser)'
     assert.ok(node.messages.some(m=>m.type==='ready'));
     assert.equal(node.messages.filter(m=>m.type==='error').length,0);
   }
+  globalThis.currentFrame=0;
+  const Atlas=processors.get('mm-atlas-s2'),atlas=new Atlas({});
+  atlas.port.onmessage({data:{type:'schedule',events:[
+    {frame:0,type:'noteOn',id:'held',note:57},
+    {frame:64,type:'noteTransition',fromId:'held',id:'up',note:69,glideSteps:1}
+  ]}});
+  atlas.process([],[[new Float32Array(128),new Float32Array(128)]],{});
+  const voice=atlas.core.voices.find(v=>v.id==='up');
+  assert.equal(atlas.dropped,0);
+  assert.ok(voice.note>57&&voice.note<69);
   delete globalThis.registerProcessor;delete globalThis.AudioWorkletProcessor;delete globalThis.sampleRate;delete globalThis.currentFrame;
 });

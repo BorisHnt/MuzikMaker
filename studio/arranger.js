@@ -1,5 +1,5 @@
 import { instruments, isSynth, modules } from './project.js'
-import { byId, endOf, MAX_STEPS, patternName } from './timeline.js'
+import { byId, endOf, MAX_MIDI_BARS, MAX_STEPS, patternName } from './timeline.js'
 
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const color=t=>instruments[t.type][1]
@@ -74,7 +74,7 @@ function inspector(p,ui) {
       ${links>1?button('unlink',links+' linked · Unlink','Make this pattern independent'):'<small>Pattern '+patternName(c.pattern)+'</small>'}
     </div>
     ${field('start','Start',1,MAX_STEPS)}${field('length','Steps',1,MAX_STEPS)}
-    ${field('period','Cycle',1,32)}
+    ${field('period','Cycle',1,isSynth(t)?Math.max(c.period,MAX_MIDI_BARS*p.division):32)}
     ${isSynth(t)?field('transpose','Pitch',-48,48,'st'):''}
     ${field('velocity','Velocity',0,200,'%')}
     <div class="arr-actions">${button('edit',ui.editor==='clip'?'Close editor ↑':'Open editor ↓','Toggle clip editor')}

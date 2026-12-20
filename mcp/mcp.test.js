@@ -200,3 +200,25 @@ test('MCP draws and removes glide links by alias and preserves them in independe
   assert.equal(original.patterns[1][1].glideFrom,original.patterns[1][0].id)
   assert.equal(copy.patterns[1][1].glideFrom,copy.patterns[1][0].id)
 })
+
+test('MCP sets a 64-bar MIDI cycle, links multiple targets and reads a window without repeating',async()=>{
+  const p=demo(), {revision}=await projectInfo(p)
+  const {project}=await editProject(p,{revision,operations:[
+    {op:'add_track',type:'atlas-s2',alias:'pad'},
+    {op:'set_midi_period',track:'pad',pattern:8,length:1024},
+    {op:'add_note',track:'pad',pattern:8,start:7,note:60,duration:5,alias:'origin'},
+    {op:'add_note',track:'pad',pattern:8,start:520,note:48,duration:64,alias:'lower'},
+    {op:'add_note',track:'pad',pattern:8,start:520,note:72,duration:64,alias:'upper'},
+    {op:'edit_glide_links',track:'pad',pattern:8,links:[
+      {from:'origin',to:'lower',curve:.2,glide:2},{from:'origin',to:'upper',curve:.8,glide:4}
+    ]},
+    {op:'add_clip',track:'pad',start:0,length:1024,pattern:8}
+  ]})
+  const t=project.tracks.at(-1)
+  assert.equal(t.clips[0].period,1024)
+  const {detail}=await projectInfo(project,{track:t.id,detail:true,pattern:8,from:512,to:600})
+  assert.equal(detail.period,1024)
+  assert.deepEqual(detail.events.map(n=>[n.note,n.glide,n.curve,n.glideFrom]),[
+    [48,2,.2,t.patterns[8][0].id],[72,4,.8,t.patterns[8][0].id]
+  ])
+})

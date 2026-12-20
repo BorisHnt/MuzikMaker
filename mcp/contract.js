@@ -36,6 +36,7 @@ const drumFields={step:int('Step 0–31'),on:bool,velocity:int('1–127'),probab
   timing:int('ms -30 to 30'),ratchet:int('1–4'),accent:bool}
 export const operations = [
   op('set_grid',{division:{enum:[8,16,32]},length:{type:'integer',minimum:1,maximum:32}},[]),
+  op('set_midi_period',{track,pattern,length:{type:'integer',minimum:1,maximum:2048,description:'MIDI cycle in steps. One measure is the project division.'}},['track','pattern','length']),
   op('resize_song',{length:int('Song length in steps. Shortening preserves clips, sections and automation.')},['length']),
   op('move_track',{track,index:int('New zero-based index')},['track','index']),
   op('duplicate_track',{track,index:int('Insertion index'),name:str('Name for duplicate'),copy_clips:bool,copy_automation:bool,alias},['track']),
@@ -44,14 +45,14 @@ export const operations = [
   op('clear_pattern',{track,pattern,clear_automation:bool},['pattern']),
   op('set_notes',{track,pattern,notes:{type:'array',maxItems:256,items:obj(noteFields,['start','note','duration'])},
     replace:{...bool,description:'Replace pattern notes by default. False appends.'}},['track','pattern','notes']),
-  op('edit_glide_links',{track,pattern,length:int('Pattern cycle length, defaults to the project grid length'),
+  op('edit_glide_links',{track,pattern,length:int('Pattern cycle length, defaults to the MIDI pattern period. A source may be reused for several destinations.'),
     links:{type:'array',minItems:1,maxItems:64,items:obj({
       from:{type:['string','null'],description:'Source note UUID or alias. Null removes the destination’s link and disables its glide.'},
       to:str('Destination note UUID or alias'),glide:num('Optional glide length in steps'),curve:num('Optional curve, 0 to 1')
     },['from','to'])}},['track','pattern','links']),
   op('set_steps',{track,pattern,steps:{type:'array',maxItems:32,items:obj(drumFields,['step','on'])},
     replace:{...bool,description:'True clears steps before applying the batch. Default false.'}},['track','pattern','steps']),
-  op('transform_notes',{track,pattern,from:num('Inclusive range start'),to:num('Exclusive range end'),length:int('Cycle length, default 32'),
+  op('transform_notes',{track,pattern,from:num('Inclusive range start'),to:num('Exclusive range end'),length:int('Cycle length, defaults to the MIDI pattern period'),
     transpose:int('Signed semitones, −48 to 48'),velocity_scale:num('Multiplier, 0 to 4'),
     snap:{enum:[4,8,16,32,64],description:'Quantize to this note denominator'}},['track','pattern']),
   op('trim_clip',{track,clip,start:int('New start in steps'),end:int('New exclusive end in steps')},['track','clip']),
@@ -109,7 +110,7 @@ export const tools = [
   tool('list_modules','Read module parameter keys, ranges, choices and presets. Use compact=true to list IDs, then pass module for one full schema.',
     {module:str('Exact module ID, such as nexus-f4'),kind:{enum:['instrument','effect']},compact:bool},[],true),
   tool('get_project','Read the current project revision, tracks, mix and arrangement. Use compact=true for a large project and track_only with a track UUID for targeted reads.',
-    {track,track_only:bool,detail:bool,pattern,compact:bool,include_targets:bool},[],true),
+    {track,track_only:bool,detail:bool,pattern,compact:bool,include_targets:bool,from:num('First note start in steps, inclusive'),to:num('Last note start in steps, exclusive')},[],true),
   tool('get_automation','Read automation curves with their actual point values. Filter by lane, target, track or scope.',
     {id:str('Lane UUID'),target:str('Automation target ID'),track,scope:scopePattern},[],true),
   tool('session_info','Read playback position, selected track, current view, audio readiness, recent track peaks and undo availability.',{},[],true),

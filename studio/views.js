@@ -47,7 +47,7 @@ function sequencer(p,ui,inline=false) {
     <button data-act="copy">Copy to…</button><button data-act="clear" title="Clear all tracks in pattern">Clear all</button>
     <small>${synth?'Drag notes or resize at right edge · Right-click deletes':'1–9 Play drums　·　Space Play / pause'}</small>
   </div>`
-  if(synth)return (inline?'':selector)+piano(p,ui,name(track),model(track))+(inline?'':bank)
+  if(synth)return (inline?'':selector)+piano(inline?p:editing(p,ui),ui,name(track),model(track))+(inline?'':bank)
   const header = heading('Drum sequencer',`Pattern ${patternName(p.pattern)}　/　${p.length} steps`,
     `<select data-prop="division" aria-label="Subdivision">${options([8,16,32],p.division,['1/8','1/16','1/32'])}</select>
     <label>Length <input type="number" aria-label="Length" min="1" max="32" data-prop="length" value="${p.length}"></label>

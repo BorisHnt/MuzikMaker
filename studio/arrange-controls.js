@@ -1,6 +1,6 @@
 import { dimensions } from './arranger.js'
-import { byId, endOf, MAX_STEPS, ordered } from './timeline.js'
-import { copySelection, pasteClips, duplicateClips, extend, fits, insertClip, moveClips, placements, selection, splitClip, trim, unlinkClip } from './clips.js'
+import { byId, endOf, MAX_STEPS, ordered, sourcePeriod } from './timeline.js'
+import { copySelection, pasteClips, duplicateClips, extend, fits, growMidiCycle, insertClip, moveClips, placements, rememberMidiCycle, selection, splitClip, trim, unlinkClip } from './clips.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const grid=(p,ui)=>p.division/Math.min(ui.grid,p.division)
@@ -97,7 +97,7 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
       for(const c of t.clips)if(c.start<=at&&at<endOf(c))at=endOf(c)
     }
     const next=t.clips.find(c=>c.start>=at)
-    const size=length??Math.min(p.length,(next?.start??MAX_STEPS)-at)
+    const size=length??Math.min(pattern===undefined?p.length:sourcePeriod(p,t,pattern),(next?.start??MAX_STEPS)-at)
     select(row,[insertClip(p,t,at,size,pattern)])
   }
   function execute(fn) {
@@ -193,9 +193,12 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
       if(!el.value)return
       const value=clamp(Math.round(+el.value),+el.min,+el.max)
       const next={...c,[key]:key==='start'?value-1:value}
+      if(key==='length')growMidiCycle(p,t,c,next)
+      const periodChanged=next.period!==c.period
       next.offset%=next.period
       if(!fits(t,next,new Set([c.id])))throw Error('This range overlaps another clip or exceeds the timeline')
       Object.assign(c,next)
+      if(periodChanged)rememberMidiCycle(t,c)
       t.clips.sort(ordered)
       extend(p,endOf(c))
       ui.at=c.start
@@ -280,11 +283,14 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
       } else if(edge) {
         const next=edge==='left'?trim(c,clamp(c.start+delta,0,endOf(c)-1),endOf(c)):
           trim(c,c.start,clamp(endOf(c)+delta,c.start+1,MAX_STEPS))
+        if(edge==='right')growMidiCycle(p,t,c,next)
+        const periodChanged=next.period!==c.period
         const valid=fits(t,next,new Set([c.id]))
         ghost(0,row,next,!valid)
         apply=()=>{
           if(!valid)throw Error('There is another clip in the way')
           Object.assign(c,next)
+          if(periodChanged)rememberMidiCycle(t,c)
           extend(p,endOf(c))
           select(row,[c])
         }

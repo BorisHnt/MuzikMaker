@@ -25,7 +25,7 @@ export default class MorphogenBZ extends VoiceEngine{
   }
   voiceAllocate(){for(const v of this.voices){
       v.weights=new Float64Array(PARTIALS);
-      v.grains=Array.from({length:GRAINS},()=>({age:0,life:0,pos:0,step:1}));
+      v.grains=Array.from({length:GRAINS},()=>({age:0,life:0,pos:0,ratio:1}));
     }
     this.grainSource=new Float32Array(4096);
     for(let i=0;i<this.grainSource.length;i++){const t=TAU*i/this.grainSource.length;this.grainSource[i]=.6*Math.sin(t)+.24*Math.sin(3*t)+.12*Math.sin(7*t)+.04*Math.sin(11*t);}
@@ -77,9 +77,10 @@ export default class MorphogenBZ extends VoiceEngine{
     const fm=Math.sin(TAU*this.phase(v,33,f)+mod*clamp((this.fs*.4/f-1)/18,0,1));
     v.nextGrain-=1;if(v.nextGrain<=0&&p.density>.1){v.nextGrain=this.fs/p.density;for(const g of v.grains)if(!g.life){g.life=Math.max(2,Math.round(p.grainSize*this.fs));g.age=0;g.pos=this.rng.next()*this.grainSource.length;const logPitch=lerp(Math.log(a.grainPitch),Math.log(b.grainPitch),m);
       const grainRatio=mode.grainPitch===null?Math.exp(logPitch):mode.grainPitch*2**clamp(Math.round(logPitch/Math.LN2),-1,1);
-      g.step=f*this.grainSource.length/this.fs*grainRatio*(1+.08*chaos*p.chaos*mode.drift);break;}}
+      g.ratio=grainRatio*(1+.08*chaos*p.chaos*mode.drift);break;}}
     let granular=0,energy=0;const buf=this.grainSource,L=buf.length;
-    for(const g of v.grains){if(!g.life)continue;const w=.5-.5*Math.cos(TAU*g.age/g.life);const i=Math.floor(g.pos);granular+=w*lerp(buf[i],buf[(i+1)%L],g.pos-i);energy+=w*w;g.pos=((g.pos+g.step)%L+L)%L;if(++g.age>=g.life)g.life=0;}
+    const grainStep=f*L/this.fs;
+    for(const g of v.grains){if(!g.life)continue;const w=.5-.5*Math.cos(TAU*g.age/g.life);const i=Math.floor(g.pos);granular+=w*lerp(buf[i],buf[(i+1)%L],g.pos-i);energy+=w*w;g.pos=(g.pos+grainStep*g.ratio)%L;if(++g.age>=g.life)g.life=0;}
     granular/=Math.max(1,Math.sqrt(energy));
     const fmLevel=p.fm*mode.fm,grainLevel=p.granular*mode.grains;
     let y=(p.spectral*spectral+fmLevel*fm+grainLevel*granular)/Math.max(1,p.spectral+fmLevel+grainLevel);

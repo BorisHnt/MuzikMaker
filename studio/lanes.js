@@ -110,7 +110,7 @@ export function laneAction(el,p,ui,choose,notify,length=p.length) {
       if(p.lanes?.length>=128)return notify('Maximum 128 lanes per project')
       choose('Add automation',choices.map(([id,v])=>[id,v.name+' / '+label(v.key)]),target=>{
         if(scope!=='song')ui.lane='automation'
-        const next=makeLane({...p,length},target,scope)
+        const next=makeLane(p,target,scope,length)
         p.lanes??=[]
         p.lanes.push(next)
         ui.laneId=next.id;ui.point=0

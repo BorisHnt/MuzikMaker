@@ -1,4 +1,5 @@
 export const defaultChordGlide = .5
+export const newChordGlide = 3
 export const touches = (end,start) => Math.abs(end-start)<1e-6
 export const isPolyphonic = t => !('legato' in t.params)&&!(t.params.schemaVersion===2&&t.params.voiceMode>0)
 export const curvedProgress = (time,curve) => time+curve*(time*time*(3-2*time)-time)
@@ -8,14 +9,32 @@ export const canLinkGlide = (source,destination,length) =>
   source.id!==destination.id&&source.start<length&&destination.start<length&&
   (source.start<destination.start||touches(naturalEnd(source,length),destination.start+length))
 
-export function forwardLinks(notes) {
+// A simultaneous fan-out forks the held voice. A later destination follows
+// the first branch unless its link explicitly starts from another branch.
+export function glideRoutes(notes) {
   const starts=new Map(notes.map(n=>[n.id,n.start]))
-  const links=new Map()
-  for(const n of notes)if(n.slide&&n.glideFrom&&starts.get(n.glideFrom)<n.start) {
-    const current=links.get(n.glideFrom)
-    if(!current||n.start<current.start||n.start===current.start&&n.note<current.note)links.set(n.glideFrom,n)
+  const outgoing=new Map(),parents=new Map(),redirect=new Map()
+  const links=notes.filter(n=>n.slide&&starts.get(n.glideFrom)<n.start)
+    .sort((a,b)=>a.start-b.start||a.note-b.note)
+  function current(id) {
+    let dest=id
+    while(redirect.has(dest))dest=redirect.get(dest)
+    if(dest!==id)redirect.set(id,dest)
+    return dest
   }
-  return links
+  for(let i=0;i<links.length;) {
+    const first=new Map(),at=links[i].start
+    while(i<links.length&&links[i].start===at) {
+      const n=links[i++],source=current(n.glideFrom)
+      parents.set(n.id,source)
+      if(!first.has(source))first.set(source,n)
+    }
+    for(const [source,n] of first) {
+      outgoing.set(source,n)
+      redirect.set(source,n.id)
+    }
+  }
+  return {outgoing,parents}
 }
 
 export function removeGlideLink(note) {
@@ -28,11 +47,10 @@ export function removeNote(notes,index) {
   for(const n of notes)if(n.glideFrom===removed.id)removeGlideLink(n)
 }
 
-export function setGlideLink(notes,source,note) {
-  for(const n of notes)if(n!==note&&n.glideFrom===source.id)removeGlideLink(n)
+export function setGlideLink(source,note) {
   note.slide=true
   note.glideFrom=source.id
-  note.glide??=defaultChordGlide
+  note.glide??=newChordGlide
 }
 
 const byPitch = (a,b) => a.pitch-b.pitch||(a.id<b.id?-1:Number(a.id>b.id))
@@ -70,8 +88,14 @@ export function matchVoices(sources,destinations) {
   const assign=(destination,where)=>{
     if(where>=0)links.set(destination.id,available.splice(where,1)[0])
   }
-  for(const d of waiting)if(d.glideFrom)assign(d,available.findIndex(s=>s.id===d.glideFrom))
+  const named=new Map(available.map(s=>[s.id,s]))
+  const claimed=new Set()
+  for(const d of waiting)if(d.glideFrom&&named.has(d.glideFrom)) {
+    links.set(d.id,named.get(d.glideFrom))
+    claimed.add(d.glideFrom)
+  }
   const automatic=waiting.filter(d=>!d.glideFrom)
+  for(let i=available.length-1;i>=0;i--)if(claimed.has(available[i].id))available.splice(i,1)
   for(const d of automatic)assign(d,available.findIndex(s=>touches(s.pitch,d.pitch)))
   matchByDistance(available,automatic.filter(d=>!links.has(d.id)),links)
   return links
@@ -80,9 +104,9 @@ export function matchVoices(sources,destinations) {
 // Reconstruct the start pitch from the score for drawing, audition and seeking.
 export function glidePlan(list,length,{pitch=n=>n.note+n.detune,time=step=>step,wrap=true}={}) {
   const links=new Map(),groups=new Map(),pitches=new Map()
-  const forward=forwardLinks(list)
+  const {outgoing,parents}=glideRoutes(list)
   const end=n=>{
-    const next=forward.get(n.id)
+    const next=outgoing.get(n.id)
     return next?.start<length?next.start:naturalEnd(n,length)
   }
   const notes=list.filter(n=>n.start<length)
@@ -90,12 +114,19 @@ export function glidePlan(list,length,{pitch=n=>n.note+n.detune,time=step=>step,
     if(!groups.has(n.start))groups.set(n.start,[])
     groups.get(n.start).push(n)
   }
+  const endings=new Map()
+  const timeKey=value=>Math.round(value*1e6)
+  for(const note of notes) {
+    const key=timeKey(end(note))
+    if(!endings.has(key))endings.set(key,[])
+    endings.get(key).push(note)
+  }
   for(const [start,chord] of [...groups].sort(([a],[b])=>a-b)) {
     const sliding=chord.filter(n=>n.slide)
     if(sliding.length) {
-      const candidates=notes.filter(n=>touches(end(n),start)||wrap&&touches(end(n),start+length))
+      const candidates=[...(endings.get(timeKey(start))??[]),...(wrap?endings.get(timeKey(start+length))??[]:[])]
       const sources=candidates.map(n=>({id:n.id,pitch:pitches.get(n.id)??pitch(n)+(n.bend??0)}))
-      const targets=sliding.map(n=>({id:n.id,pitch:pitch(n),glideFrom:n.glideFrom}))
+      const targets=sliding.map(n=>({id:n.id,pitch:pitch(n),glideFrom:parents.get(n.id)??n.glideFrom}))
       for(const [id,source] of matchVoices(sources,targets))links.set(id,source)
     }
     for(const n of chord) {

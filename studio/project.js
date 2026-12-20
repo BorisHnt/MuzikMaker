@@ -3,7 +3,7 @@ import { compileNexusGraph } from '../dsp/src/instruments/nexus-graph.js'
 import { migrateAtlas } from '../dsp/src/instruments/atlas-parameters.js'
 import { migratePulse } from '../dsp/src/instruments/pulse-parameters.js'
 import { isMorphogenMode } from '../dsp/src/instruments/morphogen-modes.js'
-import { byId, MAX_PATTERNS, validateClips, validateTimeline } from './timeline.js'
+import { byId, MAX_MIDI_NOTES, MAX_MIDI_STEPS, MAX_PATTERNS, midiPeriod, validateClips, validateTimeline } from './timeline.js'
 import { validateLanes } from './automation.js'
 import { catalog, createGenome } from '../dsp/src/index.js'
 
@@ -46,8 +46,10 @@ export function track(type, bars) {
 
 // An open clip can be edited while a different clip is playing in Song mode.
 export function editing(p,ui) {
-  const c=ui.view==='arranger' && ui.editor==='clip' && byId(p.tracks[ui.row],ui.clip)
-  return c ? {...p,pattern:c.pattern,length:c.period} : p
+  const t=p.tracks[ui.row]
+  const c=ui.view==='arranger' && ui.editor==='clip' && byId(t,ui.clip)
+  const length=c?.period??midiPeriod(p,t)
+  return c||length!==p.length?{...p,pattern:c?.pattern??p.pattern,length}:p
 }
 
 export function demo() {
@@ -115,7 +117,16 @@ export function validate(p) {
       if(f.type==='pulse-sc1') check(p.tracks.some(s=>s.id===f.source && s!==t))
       else check(f.source===undefined)
     }
-    if(p.version===2)validateClips(p,t,ids,check,int)
+    const synth=isSynth(t)
+    if(t.midiPeriods!==undefined) {
+      check(p.version===2&&synth&&t.midiPeriods&&typeof t.midiPeriods==='object'&&!Array.isArray(t.midiPeriods))
+      for(const [index,length] of Object.entries(t.midiPeriods)) {
+        int(+index,0,MAX_PATTERNS-1)
+        check(String(+index)===index&&Array.isArray(t.patterns[index]))
+        int(length,1,MAX_MIDI_STEPS)
+      }
+    }
+    if(p.version===2)validateClips(p,t,ids,check,int,synth?MAX_MIDI_STEPS:32)
     else {
       check(Array.isArray(t.clips) && t.clips.length===bars)
       for(const c of t.clips) int(c,-1,3)
@@ -136,13 +147,14 @@ export function validate(p) {
     }
     for(const a of t.patterns) {
       if(p.version===2 && a===null)continue
-      if(isSynth(t)) {
-        check(Array.isArray(a) && a.length<=256)
+      if(synth) {
+        const maxSteps=p.version===2?MAX_MIDI_STEPS:32
+        check(Array.isArray(a) && a.length<=(p.version===2?MAX_MIDI_NOTES:256))
         const positions=new Set()
         for(const s of a) {
           check(typeof s.id==='string' && /^[a-z0-9-]{1,64}$/i.test(s.id) && !ids.has(s.id))
           ids.add(s.id)
-          range(s.start,0,32-1/64); int(s.note,12,119); range(s.duration,1/64,32)
+          range(s.start,0,maxSteps-1/64); int(s.note,12,119); range(s.duration,1/64,maxSteps)
           if(s.glide!==undefined)range(s.glide,0,8)
           if(s.glideFrom!=null)check(typeof s.glideFrom==='string'&&/^[a-z0-9-]{1,64}$/i.test(s.glideFrom))
           if(s.curve!==undefined)range(s.curve,0,1)
