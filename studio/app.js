@@ -497,16 +497,25 @@ main.onclick=e=>{
     case 'fold': if(ui.open.has(fx.id))ui.open.delete(fx.id);else ui.open.add(fx.id); break
     case 'bypass': fx.params.bypass=1-fx.params.bypass; break
     case 'rename': t.name=prompt('Track name',t.name)?.trim().slice(0,24)||t.name; break
-    case 'remove':
+    case 'remove': {
       if(!fx && list.length===1)return notify('Keep at least one instrument')
       if(!fx && ui.chord===t.id)stopChord()
+      const current=p.tracks[ui.row]
       list.splice(i,1)
-      if(!fx) for(const row of p.tracks) row.fx=row.fx.filter(f=>f.source!==t.id)
+      if(!fx) {
+        for(const row of p.tracks)row.fx=row.fx.filter(f=>f.source!==t.id)
+        ui.row=current===t?Math.min(r,p.tracks.length-1):p.tracks.indexOf(current)
+        if(current===t) {
+          ui.note=null
+          ui.laneId=null
+        }
+      }
       if(p.lanes) {
         const remaining=targets(p)
         p.lanes=p.lanes.filter(l=>remaining.has(l.target))
       }
       break
+    }
     case 'up':case 'down': {
       const target=i+(act==='up'?-1:1)
       if(fx){moveEffect(t,i,target);break}

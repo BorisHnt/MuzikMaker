@@ -42,7 +42,10 @@ function trackRow(t,r,p,ui) {
       <div><button data-act="mute" aria-label="Mute ${esc(t.name)}" aria-pressed="${t.mute}">M</button>
       <button data-act="solo" aria-label="Solo ${esc(t.name)}" aria-pressed="${t.solo}">S</button>
       <button data-act="tap" title="Audition ${esc(t.name)}">▶</button>
-      <i><b data-level="${t.id}"></b></i></div>
+      <i><b data-level="${t.id}"></b></i>
+      <button data-act="remove" aria-label="Delete track ${esc(t.name)}"
+        title="${p.tracks.length===1?'Keep at least one track':'Delete track and its clips'}"
+        ${p.tracks.length===1?'disabled':''}>×</button></div>
     </div>
     <div class="arr-lane" data-lane-row="${r}">${t.clips.map(c=>
       `<button class="clip ${ui.selected.has(c.id)?'focus':''}" data-clip="${c.id}" style="${range(c.start,c.length)}"
