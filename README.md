@@ -42,6 +42,8 @@ Dans Rack ou Sequencer, utiliser **+ Instrument**. Pulse B-1 et ELEV A-3 sont mo
 
 La molette parcourt les hauteurs de 0 à 127. Maj + molette défile dans le temps. Les boutons **Time** et **Pitch** règlent chaque zoom séparément. Ctrl + molette zoome dans le temps et Ctrl + Maj + molette zoome en hauteur autour du pointeur. **Fit** cadre tout le pattern en largeur.
 
+En mode **Select**, glisser un rectangle autour des notes. **Maj + clic** ajoute ou retire une note, **Ctrl + A** sélectionne tout le pattern. **Ctrl + C** copie les notes. Cliquer sur la grille pour placer le repère d’insertion, puis utiliser **Ctrl + V**, y compris dans un autre clip MIDI. Les liens de glide entre les notes copiées sont rétablis dans les copies. **Ctrl + Z** annule un collage en une seule fois.
+
 - **Velocity** règle la vélocité de chaque note.
 - **MIDI note** règle directement la hauteur de la note sélectionnée et **Fine pitch** son décalage. Dans **Pitch / Glide**, régler le bend, le temps des glides automatiques et la courbure. Pour un lien tracé, la durée calculée s’affiche en millisecondes. **Hear pitch** joue le trajet de la note sélectionnée lorsque le transport est en pause.
 - Activer **Glide chord** pour toutes les notes du même départ, ou **Glide** pour une seule note. Sur Atlas, Nexus et Morphogen en polyphonie, les notes qui se touchent gardent leur voix et leur enveloppe. L’appariement conserve les notes communes et minimise le déplacement des autres voix. **Glide source** impose une note de départ. **Apply timing to chord** partage la durée et la courbe entre les notes liées de l’accord.

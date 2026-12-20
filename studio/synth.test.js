@@ -7,8 +7,33 @@ import { newNote, putNote } from './piano.js'
 import { Engine } from './engine.js'
 import { bounce } from './bounce.js'
 import { glideRoutes, matchVoices } from './voice-leading.js'
+import { captureNotes, pasteNotes } from './piano-selection.js'
 
 const block=()=>[new Float32Array(128),new Float32Array(128)]
+
+test('Pasting notes preserves their spacing and remaps only the glides in the selection',()=>{
+  const source=newNote(1.25,60,2)
+  const target={...newNote(5.5,72,2),glideFrom:source.id,slide:true,bend:3,curve:.75,expression:.63}
+  const notes=[source,target],clipboard=captureNotes(notes)
+  const pasted=pasteNotes(notes,clipboard,10,32)
+  assert.deepEqual(pasted.map(n=>n.start),[10,14.25])
+  assert.equal(pasted[1].glideFrom,pasted[0].id)
+  assert.notEqual(pasted[0].id,source.id)
+  assert.equal(target.glideFrom,source.id)
+  assert.equal(pasted[1].bend,3)
+  assert.equal(pasted[1].expression,.63)
+  assert.equal(pasted[1].curve,.75)
+
+  const [unlinked]=pasteNotes(notes,captureNotes([target]),20,32)
+  assert.equal(unlinked.glideFrom,null)
+  assert.equal(unlinked.slide,false)
+  assert.equal(unlinked.bend,3)
+  const before=structuredClone(notes)
+  assert.throws(()=>pasteNotes(notes,clipboard,10,32),/same pitch and start/)
+  assert.throws(()=>pasteNotes(notes,clipboard,30,32),/do not fit/)
+  assert.deepEqual(notes,before)
+})
+
 function song(type) {
   const t=track(type,2)
   const p={...demo(),tracks:[t],length:4,bpm:120,swing:0}

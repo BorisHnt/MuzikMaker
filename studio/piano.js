@@ -2,6 +2,7 @@ import { automationView } from './lanes.js'
 import { synths, uid } from './project.js'
 import { MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_MIDI_STEPS, swingStep } from './timeline.js'
 import { baseRowHeight, pitchRows, topPitch } from './piano-viewport.js'
+import { noteCursor, selectedNotes, selectNotes, setNoteCursor } from './piano-selection.js'
 import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic, millisPerStep, newChordGlide,
   naturalEnd, removeGlideLink, removeNote, setGlideLink, touches } from './voice-leading.js'
 
@@ -86,7 +87,10 @@ export function piano(p,ui,name,model) {
   const startPitch=Math.min(topPitch,root(t,ui)+16)
   const top=topPitch
   const visible=list.filter(s=>s.start<p.length)
+  const selection=selectedNotes(list,ui,p.length)
+  const selectedIds=new Set(selection.map(s=>s.id))
   const selected=visible.find(s=>s.id===ui.note)
+  const insertion=noteCursor(p,ui)
   const counts=new Map(),ranks=new Map()
   for(const n of [...visible].sort((a,b)=>a.start-b.start||a.note-b.note)) {
     const rank=counts.get(n.start)??0
@@ -107,7 +111,7 @@ export function piano(p,ui,name,model) {
   const tool=(id,title)=>`<button data-act="${id}" aria-pressed="${ui.tool===id}">${title}</button>`
   const field=(k,title,min,max,step=1,fallback=0)=>`<label>${title}<input type="number" data-field="${k}" min="${min}" max="${max}" step="${step}" value="${selected[k]??fallback}"></label>`
   const notes=visible.map(s=>{
-    const active=s.id===ui.note, w=Math.min(p.length-s.start,s.duration)
+    const active=selectedIds.has(s.id), w=Math.min(p.length-s.start,s.duration)
     const style='left:'+s.start*100/p.length+'%;width:'+w*100/p.length+'%;top:calc('+(top-s.note)+' * var(--pitch-height))'
     const previous=!polyphonic&&s.slide?touchingNotes(list,s.start,p.length).at(-1):null
     const target=notePitch(s),curve=s.curve??1
@@ -126,7 +130,7 @@ export function piano(p,ui,name,model) {
     }):''
     const path=points?`<svg class="gliss" viewBox="0 0 100 1" preserveAspectRatio="none" style="left:${start*100/p.length}%;width:${steps*100/p.length}%;top:calc(${top-from+.5} * var(--pitch-height))"><path vector-effect="non-scaling-stroke" d="${points}"/></svg>`:''
     return `${path}
-      <button data-event="${s.id}" class="event ${active?'selected':''} ${s.slide?'slide':''}" title="${pitch(s.note)} · ${s.duration}/${p.division} · ${s.velocity}" style="${style}">${pitch(s.note)}<i></i></button>`
+      <button data-event="${s.id}" aria-pressed="${active}" class="event ${active?'selected':''} ${s.slide?'slide':''}" title="${pitch(s.note)} · ${s.duration}/${p.division} · ${s.velocity}" style="${style}">${pitch(s.note)}<i></i></button>`
   }).join('')
   return `<div class="heading piano-title"><div><h2>Piano roll</h2><small>${name} / ${model}</small></div>
     ${tool('select','Select')}${tool('draw','Draw')}${tool('glide','Glide')}
@@ -136,6 +140,11 @@ export function piano(p,ui,name,model) {
     ${p.length>p.division*2?`<label>Go to bar <input data-midi-jump type="number" min="1" max="${Math.ceil(p.length/p.division)}" value="1"></label>`:''}</div>
     ${linkMode?'<small class="glide-help">Drag from a note’s right dot to another note’s left dot. Right-click a link to remove it.</small>':''}
     <div class="piano-zoom">
+      <div class="piano-clipboard" role="group" aria-label="MIDI clipboard">
+        <button data-act="copyNotes" title="Copy selected notes · Ctrl + C" ${selection.length?'':'disabled'}>Copy</button>
+        <button data-act="pasteNotes" title="Paste at the insertion line · Ctrl + V" ${ui.noteClipboard?.length?'':'disabled'}>Paste</button>
+        <span aria-live="polite">${selection.length>1?`${selection.length} notes selected`:''}</span>
+      </div>
       <div role="group" aria-label="Time zoom"><span>Time</span>
         <button data-roll-zoom="x:out" aria-label="Zoom out in time" title="Ctrl + scroll">−</button>
         <button data-roll-zoom="x:in" aria-label="Zoom in in time" title="Ctrl + scroll">+</button>
@@ -154,7 +163,8 @@ export function piano(p,ui,name,model) {
         <div class="ivory">${seq(pitchRows,i=>`<button data-pitch="${top-i}" class="${pitch(top-i).includes('♯')?'black':''}">${pitch(top-i)}</button>`)}</div>
         <div class="score${linkMode?' glide-mode':''}" data-top="${top}">
           ${seq(pitchRows,i=>`<div class="${allowed(ui,top-i)?'':'outside '}${(top-i)%12===0?'tonic':pitch(top-i).includes('♯')?'sharp':''}"></div>`)}
-          ${notes}${linkMode?glideDiagram(visible,glides.links,p.length,top):''}<i id="cursor" hidden></i>
+          ${notes}${linkMode?glideDiagram(visible,glides.links,p.length,top):''}
+          ${insertion===null?'':`<i class="note-insertion" style="left:${insertion*100/p.length}%"></i>`}<i id="cursor" hidden></i>
         </div>
         ${ui.lane==='automation'?'':`<div class="key-label">${ui.lane==='pitch'?'PITCH':ui.lane==='expression'?'EXPR.':'VELOCITY'}<br>${ui.lane==='pitch'?'+12':ui.lane==='expression'?'100%':'127'}<br>${ui.lane==='pitch'?'0':'·'}<br>${ui.lane==='pitch'?'−12':'0'}</div>
         <div class="velocities">${visible.map(s=>{
@@ -164,7 +174,7 @@ export function piano(p,ui,name,model) {
           const position=(v-min)/(max-min)*100
           const start=s.start*100/p.length
           const offset=3+6*ranks.get(s.id)
-          return `<input type="range" min="${min}" max="${max}" step="${step}" data-velocity="${s.id}" data-attribute="${k}" aria-label="${k} ${pitch(s.note)}" value="${v}" class="${s===selected?'selected':''}" style="left:calc(${start}% + ${offset}px);--v:${position}%">`
+          return `<input type="range" min="${min}" max="${max}" step="${step}" data-velocity="${s.id}" data-attribute="${k}" aria-label="${k} ${pitch(s.note)}" value="${v}" class="${selectedIds.has(s.id)?'selected':''}" style="left:calc(${start}% + ${offset}px);--v:${position}%">`
         }).join('')}</div>`}
       </div>
     </div>
@@ -178,7 +188,7 @@ export function piano(p,ui,name,model) {
     ${polyphonic&&chord.length>1?`<button data-act="chordGlide" aria-pressed="${chord.every(n=>n.slide)}">Glide chord</button>`:''}
     <button title="Accent" data-act="noteAccent" aria-pressed="${selected.accent}">Accent</button>
     <button data-act="duplicate">Duplicate</button><button data-act="delete">×</button>`:
-    '<small>Draw a note or select one to edit · Drag its right edge to change duration · Use + / − to change octave</small>'}</div>
+    '<small>Use Select and drag to select notes. Shift-click adds or removes a note.</small>'}</div>
     ${selected&&ui.lane==='pitch'?`<div class="note-details">
       ${directed?`<div><small>Linked glide</small><strong>${source?Math.round(selectedGlide*stepMs)+' ms':'Source unavailable'}</strong></div>`
         :field('glide','Glide steps · '+Math.round(selectedGlide*stepMs)+' ms',0,8,'any',defaultChordGlide)}
@@ -208,7 +218,7 @@ export function unlinkRollGlide(e,p,ui,commit) {
   const note=p.tracks[ui.row].patterns[p.pattern].find(n=>n.id===link.dataset.glideLink)
   if(note) {
     removeGlideLink(note)
-    ui.note=note.id
+    selectNotes(ui,[note])
     commit()
   }
   return true
@@ -247,7 +257,7 @@ function dragGlide(e,grid,list,source,length,ui,commit) {
     cancel()
     if(note) {
       setGlideLink(source,note)
-      ui.note=note.id
+      selectNotes(ui,[note])
       ui.lane='pitch'
       commit()
     }
@@ -257,6 +267,54 @@ function dragGlide(e,grid,list,source,length,ui,commit) {
   move(e)
 }
 
+function selectRectangle(e,grid,list,p,ui,snap,commit) {
+  const point=event=>{
+    const bounds=grid.getBoundingClientRect()
+    return {x:Math.min(1,Math.max(0,(event.clientX-bounds.left)/bounds.width)),
+      y:Math.min(1,Math.max(0,(event.clientY-bounds.top)/bounds.height))}
+  }
+  const start=point(e),previous=e.shiftKey?selectedNotes(list,ui,p.length):[]
+  const marquee=document.createElement('i')
+  marquee.className='note-marquee'
+  const listener=new AbortController(),options={signal:listener.signal}
+  function bounds(event) {
+    const end=point(event)
+    return [Math.min(start.x,end.x),Math.max(start.x,end.x),Math.min(start.y,end.y),Math.max(start.y,end.y)]
+  }
+  function move(event) {
+    if(event.pointerId!==e.pointerId||Math.hypot(event.clientX-e.clientX,event.clientY-e.clientY)<3)return
+    const [left,right,top,bottom]=bounds(event)
+    if(!marquee.isConnected)grid.append(marquee)
+    Object.assign(marquee.style,{left:left*100+'%',top:top*100+'%',width:(right-left)*100+'%',height:(bottom-top)*100+'%'})
+  }
+  function finish() {
+    listener.abort()
+    marquee.remove()
+    if(grid.hasPointerCapture(e.pointerId))grid.releasePointerCapture(e.pointerId)
+  }
+  grid.setPointerCapture(e.pointerId)
+  grid.addEventListener('pointermove',move,options)
+  grid.addEventListener('pointercancel',finish,options)
+  grid.addEventListener('lostpointercapture',finish,options)
+  grid.addEventListener('pointerup',event=>{
+    if(event.pointerId!==e.pointerId)return
+    move(event)
+    if(marquee.isConnected) {
+      const [left,right,top,bottom]=bounds(event)
+      const hits=list.filter(n=>{
+        const row=topPitch-n.note
+        return n.start<right*p.length&&n.start+n.duration>left*p.length&&row<bottom*pitchRows&&row+1>top*pitchRows
+      })
+      selectNotes(ui,[...new Set([...previous,...hits])])
+    }else{
+      selectNotes(ui,previous)
+      setNoteCursor(p,ui,Math.floor(start.x*p.length/snap)*snap)
+    }
+    finish()
+    commit()
+  },options)
+}
+
 // Keep the current gesture local until pointer-up, then commit a single undo entry.
 export function editRoll(e,p,ui,preview,commit,notify) {
   const grid=e.target.closest('.score')
@@ -264,16 +322,26 @@ export function editRoll(e,p,ui,preview,commit,notify) {
   e.preventDefault()
   const t=p.tracks[ui.row],list=t.patterns[p.pattern]
   const el=e.target.closest('[data-event]')
+  const snap=Math.min(p.length,e.altKey?1/64:gridSize(p,ui))
+  const old=list.find(n=>n.id===el?.dataset.event)
+  if(e.shiftKey&&old) {
+    const selection=selectedNotes(list,ui,p.length)
+    if(selection.includes(old))selectNotes(ui,selection.filter(n=>n!==old))
+    else selectNotes(ui,[...selection,old])
+    commit()
+    return
+  }
   if(ui.tool==='glide'&&isPolyphonic(t)) {
     const start=list.find(n=>n.id===e.target.dataset.glideOut)
     if(start)return dragGlide(e,grid,list,start,p.length,ui,commit)
     if(e.target.closest('[data-glide-link]'))return
-    ui.note=el?.dataset.event??e.target.dataset.glideIn??null
+    const note=old??list.find(n=>n.id===e.target.dataset.glideIn)
+    selectNotes(ui,note?[note]:[])
     ui.lane='pitch'
     commit()
     return
   }
-  const snap=Math.min(p.length,e.altKey?1/64:gridSize(p,ui))
+  if(!old&&(ui.tool==='select'||e.shiftKey))return selectRectangle(e,grid,list,p,ui,snap,commit)
   const x=ev=>{
     const rect=grid.getBoundingClientRect()
     return Math.max(0,Math.min(p.length-snap,Math.floor((ev.clientX-rect.left)/rect.width*p.length/snap)*snap))
@@ -288,8 +356,6 @@ export function editRoll(e,p,ui,preview,commit,notify) {
     }
     return n
   }
-  const old=list.find(n=>n.id===el?.dataset.event)
-  if(!old && ui.tool==='select'){ui.note=null;commit();return}
   const draft=old?{...old}:newNote(x(e),y(e),snap)
   if(ui.tool==='glide'){
     draft.slide=!draft.slide
@@ -320,7 +386,7 @@ export function editRoll(e,p,ui,preview,commit,notify) {
   grid.onpointerup=()=>{
     if(old)Object.assign(old,draft)
     if(!putNote(list,old||draft))notify(`Maximum ${MAX_MIDI_NOTES} notes per track and pattern`)
-    else {ui.note=draft.id;preview(t,draft.note+draft.detune)}
+    else {selectNotes(ui,[old??draft]);preview(t,draft.note+draft.detune)}
     commit()
   }
 }

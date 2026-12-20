@@ -19,6 +19,8 @@ import { bindEffectOrder, moveEffect } from './fx-order.js'
 import { Audio } from './audio.js'
 import { setMidiCycle } from './clips.js'
 import { mountPianoViewport, revealPianoPitch, savePianoScroll } from './piano-viewport.js'
+import { captureNotes, deleteSelectedNotes, noteCursor, pasteNotes, selectedNotes, selectNotes,
+  setNoteCursor } from './piano-selection.js'
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
 const $ = s=>document.querySelector(s)
@@ -361,9 +363,14 @@ main.oncontextmenu=e=>{
   const note=e.target.closest('[data-event]')
   if(note){
     e.preventDefault()
-    const notes=p.tracks[ui.row].patterns[editProject().pattern]
+    const score=editProject()
+    const notes=p.tracks[ui.row].patterns[score.pattern]
     const index=notes.findIndex(n=>n.id===note.dataset.event)
-    if(index>=0)removeNote(notes,index)
+    if(index>=0) {
+      const selection=selectedNotes(notes,ui,score.length).filter(n=>n!==notes[index])
+      removeNote(notes,index)
+      selectNotes(ui,selection)
+    }
     commit();return
   }
   const module=e.target.closest('.module')
@@ -393,6 +400,40 @@ main.onpointerdown=e=>{
     window.addEventListener('pointercancel',end)
   } else editRoll(e,editProject(),ui,(t,note)=>{if(!playing)preview(t,note)},commit,notify)
 }
+
+function notesEnd(notes) {
+  return Math.ceil(Math.max(...notes.map(n=>n.start+n.duration))*64)/64
+}
+
+function noteAction(action) {
+  if(!main.querySelector('.roll'))return
+  const score=editProject()
+  const list=score.tracks[ui.row].patterns[score.pattern]
+  const notes=selectedNotes(list,ui,score.length)
+  if(action==='all') {
+    selectNotes(ui,list.filter(n=>n.start<score.length))
+    commit()
+  }else if(action==='copy') {
+    if(!notes.length)return
+    ui.noteClipboard=captureNotes(notes)
+    ui.tool='select'
+    setNoteCursor(score,ui,notesEnd(notes))
+    commit()
+    notify(`Copied ${notes.length} ${notes.length===1?'note':'notes'} · Click the grid to place the paste position`)
+  }else if(action==='paste'||action==='duplicate') {
+    const duplicate=action==='duplicate'
+    const clipboard=duplicate?(notes.length?captureNotes(notes):null):ui.noteClipboard
+    if(!clipboard?.length)return
+    const at=duplicate?notesEnd(notes):noteCursor(score,ui)??0
+    try {
+      const pasted=pasteNotes(list,clipboard,at,score.length)
+      selectNotes(ui,pasted)
+      setNoteCursor(score,ui,notesEnd(pasted))
+      commit()
+    }catch(error){notify(error.message)}
+  }
+}
+
 main.onclick=e=>{
   const el=e.target.closest('button')
   if(!el) return
@@ -419,15 +460,24 @@ main.onclick=e=>{
       revealPianoPitch(main,ui.octaves[t.id])
       return
     case 'select': case 'draw': case 'glide': ui.tool=act;break
-    case 'delete': if(selected)removeNote(listNotes,listNotes.indexOf(selected));break
+    case 'copyNotes': return noteAction('copy')
+    case 'pasteNotes': return noteAction('paste')
+    case 'delete': {
+      const notes=selectedNotes(listNotes,ui,editProject().length)
+      if(notes.length)deleteSelectedNotes(listNotes,notes)
+      selectNotes(ui,[])
+      break
+    }
     case 'duplicate': {
+      if(selectedNotes(listNotes,ui,editProject().length).length>1)return noteAction('duplicate')
+      if(!selected)return
       let start=selected.start+selected.duration
       while(start<editProject().length && listNotes.some(s=>s.start===start && s.note===selected.note))start++
       if(start>editProject().length-1/64)return notify('No space after this note')
       const copy={...selected,id:uid(),start}
       if(copy.glideFrom)copy.glideFrom=null
       if(!putNote(listNotes,copy))return notify(`Maximum ${MAX_MIDI_NOTES} notes`)
-      ui.note=copy.id;break
+      selectNotes(ui,[copy]);break
     }
     case 'quantize': if(!quantize(editProject(),ui))return notify('Quantize would overlap identical pitches');break
     case 'noteSlide': selected.slide=!selected.slide;selected.glide??=newChordGlide;ui.lane='pitch';break
@@ -771,6 +821,11 @@ document.addEventListener('keydown',e=>{
   if(e.target.matches('input:not([type=range]),select')) {
     if(e.key==='Enter'||e.key==='Escape')e.target.blur()
     return
+  }
+  const rollFocused=main.querySelector('.roll')&&(ui.view!=='arranger'||!ui.arrFocus)
+  if(rollFocused&&(e.ctrlKey||e.metaKey)) {
+    const action={a:'all',c:'copy',v:'paste',d:'duplicate'}[e.key.toLowerCase()]
+    if(action){e.preventDefault();noteAction(action);return}
   }
   if(ui.view==='arranger'&&timeline.keydown(e)){e.preventDefault();return}
   if(e.key==='Escape'){transport(false,true);return}
