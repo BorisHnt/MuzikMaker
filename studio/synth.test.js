@@ -117,3 +117,18 @@ test('Eight independent Morphogen grain clouds pan, release and reset determinis
   dsp.process([],out,events)
   assert.deepEqual(out,first)
 })
+
+test('Five Morphogen modes render distinct finite audio and legacy projects retain Anomaly',()=>{
+  const {p,t}=song('morphogen-bz')
+  t.params.attack=.01
+  const samples=[]
+  for(const mode of ['harmonic','ethereal','organic','abyss','anomaly']){
+    t.mode=mode
+    const pcm=new Int16Array(bounce(validate(p),24000),44)
+    assert.ok(pcm.some(x=>x!==0))
+    assert.ok(samples.every(previous=>previous.some((x,i)=>x!==pcm[i])))
+    samples.push(pcm)
+  }
+  delete t.mode
+  assert.deepEqual(new Int16Array(bounce(validate(p),24000),44),samples.at(-1))
+})

@@ -70,3 +70,28 @@ test('MCP edits compose atomically and preserve the original project',async()=>{
   await assert.rejects(editProject(p,{revision:info.revision,operations:[{op:'set_tempo',bpm:174},{op:'add_track',type:'morphogen-bz',name:'<script>'}]}),/Invalid track name/)
   assert.equal(JSON.stringify(p),snapshot)
 })
+
+test('Morphogen presets, genetic edits and free-form clips work in the same MCP batch',async()=>{
+  const p=demo()
+  const {revision}=await projectInfo(p)
+  const {project}=await editProject(p,{revision,operations:[
+    {op:'add_track',type:'morphogen-bz',alias:'pad'},
+    {op:'set_morphogen',track:'pad',preset:4,seed:123,genome:{which:'a',harmonic:2,amplitude:.7},action:'cross'},
+    {op:'add_note',track:'pad',pattern:8,start:0,note:48,duration:12,alias:'root'},
+    {op:'edit_note',track:'pad',pattern:8,id:'root',velocity:84},
+    {op:'add_clip',track:'pad',start:3,length:20,period:12,pattern:8,alias:'phrase'},
+    {op:'split_clip',track:'pad',clip:'phrase',at:10,alias:'tail'},
+    {op:'edit_clip',track:'pad',clip:'tail',start:25,transpose:12},
+    {op:'set_parameters',unit:'pad',parameters:[{parameter:'morph',value:.6},{parameter:'chaos',value:.25}]},
+    {op:'set_automation',target:'pad/morph',scope:8,points:[{at:0,value:.2},{at:12,value:.8}]},
+    {op:'set_loop',start:3,end:38,enabled:true}
+  ]})
+  const t=project.tracks.at(-1), info=await projectInfo(project,{track:t.id,detail:true})
+  assert.equal(info.detail.patch.mode,'organic')
+  assert.equal(info.detail.patch.child.seed,123)
+  assert.equal(info.detail.patch.genomes[0].spectrum[1],.7)
+  assert.equal(t.patterns[8][0].velocity,84)
+  assert.equal(t.params.morph,.6)
+  assert.equal(info.detail.lanes[0].target,t.id+'/morph')
+  assert.deepEqual(t.clips.map(c=>[c.start,c.length,c.transpose]),[[3,7,0],[25,13,12]])
+})

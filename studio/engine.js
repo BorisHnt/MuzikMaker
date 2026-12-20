@@ -47,6 +47,7 @@ export class Engine {
         const dsp = old?.id===u.type ? old : createModule(u.type,{sampleRate:this.rate,params:u.params})
         dsp.preset(u.params)
         if(u.type==='morphogen-bz') {
+          dsp.setMode(u.mode??'anomaly')
           if(u.preview)dsp.setGenomes(u.child,u.child)
           else dsp.setGenomes(...u.genomes)
         }

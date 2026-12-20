@@ -1,3 +1,4 @@
+import { morphogenModes, isMorphogenMode } from './morphogen-modes.js';
 import {VoiceEngine,P,RNG,TAU,hz,clamp,lerp,wrap,smoothCoef} from '../core.js';
 const PARTIALS=32,GRAINS=16;
 const sine=Float64Array.from({length:4097},(_,i)=>Math.sin(TAU*i/4096));
@@ -19,6 +20,7 @@ export default class MorphogenBZ extends VoiceEngine{
       spread:P(.54,0,1), attack:P(.78,.002,8,'s'), decay:P(1.7,.02,8,'s'),
       sustain:P(.84,0,1), release:P(3.8,.005,15,'s')
     },8);
+    this.setMode('anomaly');
     this.genomeA=createGenome(73);this.genomeB=createGenome(991);
   }
   voiceAllocate(){for(const v of this.voices){
@@ -28,13 +30,20 @@ export default class MorphogenBZ extends VoiceEngine{
     this.grainSource=new Float32Array(4096);
     for(let i=0;i<this.grainSource.length;i++){const t=TAU*i/this.grainSource.length;this.grainSource[i]=.6*Math.sin(t)+.24*Math.sin(3*t)+.12*Math.sin(7*t)+.04*Math.sin(11*t);}
     this.chaosCoef=smoothCoef(this.fs,.035);}
+  setMode(mode){
+    if(!isMorphogenMode(mode))throw Error('Unknown Morphogen mode');
+    if(this.profile===morphogenModes[mode])return this;
+    this.profile=morphogenModes[mode];
+    this.tilt=Float64Array.from({length:PARTIALS},(_,i)=>Math.pow(i+1,-this.profile.tilt));
+    return this;
+  }
   setGenomes(a,b){this.genomeA=cleanGenome(a);this.genomeB=cleanGenome(b);return this;}
   // Copies source; invoke on control side before rendering, never in process.
   setGrainSource(array){if(!array||array.length<16||array.length>2e6)throw RangeError('grain source');const b=Float32Array.from(array,x=>Number.isFinite(x)?clamp(x,-1,1):0);this.grainSource=b;return this;}
-  setup(v){for(const g of v.grains)g.life=0;v.nextGrain=0;for(let i=0;i<PARTIALS;i++)v.phase[i]=this.rng.next();v.phase[34]=this.rng.next();v.phase[35]=this.rng.next();}
-  voice(v){const p=this.p,a=this.genomeA,b=this.genomeB;
+  setup(v){for(const g of v.grains)g.life=0;v.nextGrain=0;for(let i=0;i<PARTIALS;i++)v.phase[i]=this.rng.next();v.phase[34]=this.rng.next();v.phase[35]=this.rng.next();v.phase[36]=v.phase[32];}
+  voice(v){const p=this.p,a=this.genomeA,b=this.genomeB,mode=this.profile;
     if((this.frame&127)===0)v.data[0]=this.rng.bipolar();v.data[1]=v.data[0]+this.chaosCoef*(v.data[1]-v.data[0]);
-    const chaos=v.data[1],m=clamp(p.morph+chaos*p.chaos*.24+p.modDepth*Math.sin(TAU*this.phase(v,34,p.modRate)),0,1),f=hz(v.note+chaos*p.chaos*.15);
+    const chaos=v.data[1],m=clamp(p.morph+chaos*p.chaos*.24+p.modDepth*Math.sin(TAU*this.phase(v,34,p.modRate*mode.motion)),0,1),f=hz(v.note+chaos*p.chaos*.15*mode.drift);
     v.data[3]=m;
     v.pan=.75*p.spread*Math.sin(TAU*this.phase(v,35,.017+p.modRate*.37));
     // Update spectral amplitudes at control rate. Each voice retains continuous
@@ -43,7 +52,7 @@ export default class MorphogenBZ extends VoiceEngine{
       let norm=0;
       for(let i=0;i<PARTIALS;i++){
         const band=clamp((this.fs*.44-f*(i+1))/(this.fs*.06),0,1);
-        norm+=v.weights[i]=lerp(a.spectrum[i],b.spectrum[i],m)*band*(1+p.mutation*.32*chaos*drift[i]);
+        norm+=v.weights[i]=lerp(a.spectrum[i],b.spectrum[i],m)*band*this.tilt[i]*(1+p.mutation*.32*chaos*drift[i]);
       }
       v.data[4]=1/Math.max(1,norm);
     }
@@ -53,16 +62,29 @@ export default class MorphogenBZ extends VoiceEngine{
       spectral+=v.weights[i]*lerp(sine[k],sine[k+1],pos-k);
     }
     spectral*=v.data[4];
-    const ratio=Math.exp(lerp(Math.log(a.ratio),Math.log(b.ratio),m)),index=lerp(a.index,b.index,m);
-    const mod=Math.sin(TAU*this.phase(v,32,f*ratio)+p.feedback*v.data[2]);
-    const fm=Math.sin(TAU*this.phase(v,33,f)+mod*index*clamp((this.fs*.4/f-1)/18,0,1));
-    v.nextGrain-=1;if(v.nextGrain<=0&&p.density>.1){v.nextGrain=this.fs/p.density;for(const g of v.grains)if(!g.life){g.life=Math.max(2,Math.round(p.grainSize*this.fs));g.age=0;g.pos=this.rng.next()*this.grainSource.length;g.step=f*this.grainSource.length/this.fs*Math.exp(lerp(Math.log(a.grainPitch),Math.log(b.grainPitch),m))*(1+.08*chaos*p.chaos);break;}}
+    const fb=p.feedback*mode.feedback*v.data[2];
+    let mod;
+    if(mode.ratio===null){
+      const ratio=Math.exp(lerp(Math.log(a.ratio),Math.log(b.ratio),m));
+      mod=Math.sin(TAU*this.phase(v,32,f*ratio)+fb)*lerp(a.index,b.index,m);
+    }else{
+      // Crossfade two tuned modulators. Ratio interpolation would sweep through inharmonic sidebands.
+      const tuned=ratio=>clamp(Math.round(ratio/2)+mode.ratio-1,1,8);
+      const modA=Math.sin(TAU*this.phase(v,32,f*tuned(a.ratio))+fb)*a.index;
+      const modB=Math.sin(TAU*this.phase(v,36,f*tuned(b.ratio))+fb)*b.index;
+      mod=lerp(modA,modB,m);
+    }
+    const fm=Math.sin(TAU*this.phase(v,33,f)+mod*clamp((this.fs*.4/f-1)/18,0,1));
+    v.nextGrain-=1;if(v.nextGrain<=0&&p.density>.1){v.nextGrain=this.fs/p.density;for(const g of v.grains)if(!g.life){g.life=Math.max(2,Math.round(p.grainSize*this.fs));g.age=0;g.pos=this.rng.next()*this.grainSource.length;const logPitch=lerp(Math.log(a.grainPitch),Math.log(b.grainPitch),m);
+      const grainRatio=mode.grainPitch===null?Math.exp(logPitch):mode.grainPitch*2**clamp(Math.round(logPitch/Math.LN2),-1,1);
+      g.step=f*this.grainSource.length/this.fs*grainRatio*(1+.08*chaos*p.chaos*mode.drift);break;}}
     let granular=0,energy=0;const buf=this.grainSource,L=buf.length;
     for(const g of v.grains){if(!g.life)continue;const w=.5-.5*Math.cos(TAU*g.age/g.life);const i=Math.floor(g.pos);granular+=w*lerp(buf[i],buf[(i+1)%L],g.pos-i);energy+=w*w;g.pos=((g.pos+g.step)%L+L)%L;if(++g.age>=g.life)g.life=0;}
     granular/=Math.max(1,Math.sqrt(energy));
-    let y=(p.spectral*spectral+p.fm*fm+p.granular*granular)/Math.max(1,p.spectral+p.fm+p.granular);
+    const fmLevel=p.fm*mode.fm,grainLevel=p.granular*mode.grains;
+    let y=(p.spectral*spectral+fmLevel*fm+grainLevel*granular)/Math.max(1,p.spectral+fmLevel+grainLevel);
     // Bipolar cross-modulation adds sidebands independently of the dry mix.
-    y=lerp(y,2*spectral*fm,p.cross);
-    y=Math.tanh(y+p.feedback*v.data[2]);const dc=v.low.low(y,12,this.fs);v.data[2]=clamp(y-dc,-1,1);const env=v.env.next(p.attack,p.decay,p.sustain,p.release,this.fs);if(!v.env.stage)v.active=false;
+    y=lerp(y,2*spectral*fm,p.cross*mode.cross);
+    y=Math.tanh(y+p.feedback*mode.feedback*v.data[2]);const dc=v.low.low(y,12,this.fs);v.data[2]=clamp(y-dc,-1,1);const env=v.env.next(p.attack,p.decay,p.sustain,p.release,this.fs);if(!v.env.stage)v.active=false;
     return y*env;}
 }

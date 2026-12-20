@@ -1,5 +1,7 @@
-import { upgrade, MAX_PATTERNS, MAX_STEPS, songLength, endOf } from './timeline.js'
-import { insertClip } from './clips.js'
+import { applyPad, genetics, loadGenome, modes, pads, saveGenome } from './genome.js'
+import { moveEffect } from './fx-order.js'
+import { upgrade, MAX_PATTERNS, MAX_STEPS, songLength, endOf, ordered } from './timeline.js'
+import { extend, fits, insertClip, moveClips, splitClip, unlinkClip } from './clips.js'
 import { validate, selectPattern, blankPattern, instruments, modules, track, makeModule, isSynth, uid } from './project.js'
 import { newNote } from './piano.js'
 import { targets, makeLane } from './automation.js'
@@ -14,7 +16,7 @@ export async function revision(p) {
   return Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 }
 export function catalogInfo() {
-  return [...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id)).map(m=>({id:m.id,name:m.name,kind:m.kind,parameters:m.parameters,preset:m.preset}))
+  return [...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id)).map(m=>({id:m.id,name:m.name,kind:m.kind,parameters:m.parameters,preset:m.preset,...(m.id==='morphogen-bz'?{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))}:{})}))
 }
 export async function projectInfo(p,args={}) {
   const t = args.track===undefined?null:p.tracks.find(t=>t.id===args.track)
@@ -25,7 +27,7 @@ export async function projectInfo(p,args={}) {
     tracks:p.tracks.map(({patterns,genomes,child,...t})=>({...t,patternCounts:patterns.map(a=>!a?0:isSynth(t)?a.length:a.filter(s=>s.on).length)})),
     automationTargets:[...targets(p)].map(([id,{name,key,spec}])=>({id,name,key,min:spec.min,max:spec.max,step:spec.step})),
     lanes:(p.lanes||[]).map(({points,...l})=>({...l,pointCount:points.length})),
-    ...(args.detail?{detail:{id:t.id,patterns:t.patterns,lanes:(p.lanes||[]).filter(l=>targets(p).get(l.target)?.row===p.tracks.indexOf(t))}}:{})
+    ...(args.detail?{detail:{id:t.id,patterns:t.patterns,...(t.genomes?{patch:JSON.parse(saveGenome(t))}:{}),lanes:(p.lanes||[]).filter(l=>targets(p).get(l.target)?.row===p.tracks.indexOf(t))}}:{})
   }
 }
 export async function editProject(current,args) {
@@ -41,7 +43,24 @@ export async function editProject(current,args) {
     while(t.patterns.length<=a)t.patterns.push(null)
     return t.patterns[a]??=blankPattern(t)
   }
+  const automationTarget=value=>{
+    check(typeof value==='string','Invalid automation target')
+    const slash=value.lastIndexOf('/')
+    check(slash>0,'Invalid automation target')
+    const unit=value.slice(0,slash)
+    const id=unit.startsWith('mix:')?'mix:'+resolve(unit.slice(4)):resolve(unit)
+    return id+value.slice(slash)
+  }
   const param=(u,k,v)=>{const s=modules.get(u.type).parameters[k];check(own(modules.get(u.type).parameters,k)&&numeric(v,s.min,s.max)&&(!s.step||Number.isInteger(v)),'Invalid parameter or value: '+k);u.params[k]=v;if(k==='morph'&&u.preview)u.preview=false}
+  const getClip=a=>{
+    const t=getTrack(a.track), c=t.clips.find(c=>c.id===resolve(a.clip))
+    check(c,'Unknown clip')
+    return {t,c,row:p.tracks.indexOf(t)}
+  }
+  const created=(a,id)=>results.push({op:a.op,id:remember(a.alias,id)})
+  const assign=(dest,source,keys)=>{
+    for(const key of keys)if(own(source,key))dest[key]=source[key]
+  }
   for(const a of args.operations) {
     check(a&&typeof a==='object','Invalid operation')
     switch(a.op) {
@@ -59,7 +78,78 @@ export async function editProject(current,args) {
         if(a.type==='pulse-sc1'){const s=a.source!==undefined?getTrack(a.source):p.tracks.find(s=>s!==t);check(s&&s!==t,'Sidechain needs a different source');fx.source=s.id}
         t.fx.push(fx);results.push({op:a.op,id:remember(a.alias,fx.id)});break
       }
+      case 'set_morphogen': {
+        const t=getTrack(a.track)
+        check(t.type==='morphogen-bz','Expected a Morphogen BZ track')
+        if(own(a,'patch'))loadGenome(t,a.patch)
+        if(own(a,'preset')){
+          check(integer(a.preset,0,pads.length-1),'Unknown pad preset')
+          applyPad(t,a.preset)
+        }
+        assign(t,a,['mode','seed'])
+        if(own(a,'mode'))check(modes.includes(t.mode),'Unknown Morphogen mode')
+        check(integer(t.seed,1,4294967295),'Invalid seed')
+        if(a.genome){
+          const {which,harmonic,amplitude}=a.genome
+          check(['a','b','child'].includes(which),'Choose genome a, b or child')
+          const g=which==='child'?t.child:t.genomes[which==='a'?0:1]
+          check(g,'Generate a child first')
+          assign(g,a.genome,['ratio','index','grainPitch','spectrum'])
+          if(harmonic!==undefined||amplitude!==undefined) {
+            check(integer(harmonic,1,32)&&numeric(amplitude,0,1)&&Array.isArray(g.spectrum),'Invalid harmonic edit')
+            g.spectrum[harmonic-1]=amplitude
+          }
+        }
+        if(a.action){
+          check(['parentA','parentB','child','keepA','keepB','cross','mutate','generate'].includes(a.action),'Unknown genome action')
+          genetics(t,a.action)
+        }
+        break
+      }
+      case 'rename_track': {
+        check(nameOk(a.name),'Invalid track name')
+        getTrack(a.track).name=a.name
+        break
+      }
+      case 'remove_track': {
+        const t=getTrack(a.track)
+        check(p.tracks.length>1,'Keep at least one track')
+        p.tracks=p.tracks.filter(row=>row!==t)
+        for(const row of p.tracks)row.fx=row.fx.filter(f=>f.source!==t.id)
+        const validTargets=targets(p)
+        if(p.lanes)p.lanes=p.lanes.filter(l=>validTargets.has(l.target))
+        break
+      }
+      case 'edit_effect': {
+        const t=getTrack(a.track), index=t.fx.findIndex(f=>f.id===resolve(a.effect))
+        check(index>=0,'Unknown effect on this track')
+        const fx=t.fx[index]
+        if(a.remove){
+          t.fx.splice(index,1)
+          if(p.lanes)p.lanes=p.lanes.filter(l=>!l.target.startsWith(fx.id+'/'))
+        } else {
+          if(own(a,'source')){
+            check(fx.type==='pulse-sc1','This effect has no sidechain')
+            fx.source=getTrack(a.source).id
+          }
+          if(own(a,'index')){
+            check(integer(a.index,0,t.fx.length-1),'Invalid effect index')
+            moveEffect(t,index,a.index)
+          }
+        }
+        break
+      }
       case 'set_parameter': param(getUnit(a.unit),a.parameter,a.value);break
+      case 'set_parameters': {
+        const unit=getUnit(a.unit)
+        check(Array.isArray(a.parameters)&&a.parameters.length>=1&&a.parameters.length<=64,'Expected 1–64 parameters')
+        for(const entry of a.parameters)param(unit,entry.parameter,entry.value)
+        break
+      }
+      case 'set_swing':
+        check(integer(a.swing,0,60),'Invalid swing')
+        p.swing=a.swing
+        break
       case 'set_mix': {
         const t=getTrack(a.track)
         for(const k of ['gain','pan','mute','solo'])if(own(a,k))t[k]=a[k]
@@ -78,9 +168,75 @@ export async function editProject(current,args) {
         const b=bank(t,a.pattern);check(b.length<256&&!b.some(n=>n.start===a.start&&n.note===a.note),'Note limit or duplicate note')
         check(numeric(a.start,0,32-1/64)&&integer(a.note,12,119)&&numeric(a.duration,1/64,32),'Invalid note')
         const n=newNote(a.start,a.note,a.duration)
-        for(const k of ['velocity','slide','glide','bend','curve','expression'])if(own(a,k))n[k]=a[k]
-        b.push(n);results.push({op:a.op,id:n.id});break
+        assign(n,a,['velocity','slide','glide','bend','curve','expression','accent','detune'])
+        b.push(n);created(a,n.id);break
       }
+      case 'edit_note': {
+        const t=getTrack(a.track)
+        check(isSynth(t),'Not a synth')
+        const notes=bank(t,a.pattern), i=notes.findIndex(n=>n.id===resolve(a.id))
+        check(i>=0,'Unknown note')
+        if(a.remove)notes.splice(i,1)
+        else assign(notes[i],a,['start','note','duration','velocity','slide','glide','bend','curve','expression','accent','detune'])
+        break
+      }
+      case 'add_clip': {
+        const t=getTrack(a.track)
+        check(integer(a.start,0,MAX_STEPS-1)&&integer(a.length,1,MAX_STEPS-a.start),'Invalid clip range')
+        if(a.pattern!==undefined)bank(t,a.pattern)
+        const c=insertClip(p,t,a.start,a.length,a.pattern)
+        assign(c,a,['name','period','offset','transpose','velocity'])
+        created(a,c.id)
+        break
+      }
+      case 'edit_clip': {
+        const {t,c,row}=getClip(a)
+        if(a.remove){t.clips.splice(t.clips.indexOf(c),1);break}
+        const changes=['start','length','name','period','offset','transpose','velocity','pattern']
+        const next={...c}
+        assign(next,a,changes)
+        check(integer(next.start,0,MAX_STEPS-1)&&integer(next.length,1,MAX_STEPS-next.start),'Invalid clip range')
+        const to=a.destination?getTrack(a.destination):t
+        if(to!==t||a.copy) {
+          check(!own(a,'pattern'),'Change the pattern in a separate edit after moving or copying')
+          const [moved]=moveClips(p,[{row,c}],next.start-c.start,p.tracks.indexOf(to)-row,!!a.copy)
+          next.id=moved.id
+          next.pattern=moved.pattern
+          check(fits(to,next,new Set([moved.id])),'Choose an empty range')
+          Object.assign(moved,next)
+          created(a,moved.id)
+        } else {
+          if(a.pattern!==undefined)bank(t,a.pattern)
+          check(fits(t,next,new Set([c.id])),'Choose an empty range')
+          Object.assign(c,next)
+          if(a.unlink)unlinkClip(p,t,c)
+        }
+        to.clips.sort(ordered)
+        extend(p,endOf(next))
+        break
+      }
+      case 'split_clip': {
+        const {t,c}=getClip(a)
+        check(integer(a.at,c.start+1,endOf(c)-1),'Split inside the clip')
+        created(a,splitClip(p,t,c,a.at).id)
+        break
+      }
+      case 'set_loop':
+        assign(p.arrangement.loop,a,['start','end','enabled'])
+        break
+      case 'set_section': {
+        check(integer(a.start,0,p.arrangement.length-1),'Invalid section start')
+        const sections=p.arrangement.sections
+        const index=sections.findIndex(s=>s.start===a.start)
+        if(index!==-1)sections.splice(index,1)
+        if(!a.remove)sections.push({start:a.start,name:a.name})
+        sections.sort(ordered)
+        break
+      }
+      case 'remove_automation':
+        check(p.lanes?.some(l=>l.id===resolve(a.id)),'Unknown automation lane')
+        p.lanes=p.lanes.filter(l=>l.id!==resolve(a.id))
+        break
       case 'set_clip': {
         const t=getTrack(a.track),start=a.slot*p.length
         check(integer(a.slot,0,Math.ceil(songLength(p)/p.length)-1)&&integer(a.pattern,-1,MAX_PATTERNS-1),'Invalid clip')
@@ -99,12 +255,13 @@ export async function editProject(current,args) {
         p.arrangement.length+=p.length
         break
       case 'set_automation': {
-        check(targets(p).has(a.target),'Unknown automation target')
+        const target=automationTarget(a.target), spec=targets(p).get(target)?.spec
+        check(spec,'Unknown automation target')
         check((a.scope==='song'||integer(a.scope,0,MAX_PATTERNS-1))&&Array.isArray(a.points)&&a.points.length>0&&a.points.length<=256,'Invalid automation')
         p.lanes??=[]
-        let lane=p.lanes.find(l=>l.target===a.target&&l.scope===a.scope)
-        if(!lane){lane=makeLane(p,a.target,a.scope);p.lanes.push(lane)}
-        lane.points=a.points.map(pt=>({at:pt.at,value:pt.value,curve:pt.curve??(targets(p).get(a.target).spec.step?'step':'linear'),tension:pt.tension??.65}))
+        let lane=p.lanes.find(l=>l.target===target&&l.scope===a.scope)
+        if(!lane){lane=makeLane(p,target,a.scope);p.lanes.push(lane)}
+        lane.points=a.points.map(pt=>({at:pt.at,value:pt.value,curve:pt.curve??(spec.step?'step':'linear'),tension:pt.tension??.65}))
         lane.enabled=a.enabled??true
         break
       }

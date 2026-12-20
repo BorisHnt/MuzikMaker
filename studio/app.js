@@ -569,6 +569,7 @@ main.onchange=e=>{
   if(prop==='pattern'){selectPattern(p,val);p.song=false;ui.note=null;commit();return}
   if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
   if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
+  if(el.hasAttribute('data-morphogen-mode')) {t.mode=el.value;commit();return}
   if(el.hasAttribute('data-pad')) {
     if(el.value!=='')applyPad(t,+el.value)
     commit();return
@@ -681,6 +682,17 @@ connectMCP(async (name,args)=>{
   if(name==='transport'){
     if(args.action==='stop')transport(false,true)
     else if(args.action==='pause')transport(false)
+    else if(args.action==='seek'){
+      const limit=p.song?p.arrangement.length:p.length
+      if(!Number.isInteger(args.step)||args.step<0||args.step>=limit)throw Error('Invalid seek step')
+      if(p.song&&p.arrangement.loop.enabled&&args.step>=p.arrangement.loop.end)
+        throw Error('Disable the loop to seek beyond its end')
+      releaseKeys()
+      position=elapsed=args.step
+      if(playing)audio.send({seek:args.step})
+      else pendingSeek=args.step
+      showPosition()
+    }
     else if(args.action==='play'){
       if(audio.context?.state!=='running')throw Error('Click Audio on in MuzikMaker first')
       transport(true)

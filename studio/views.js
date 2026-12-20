@@ -1,7 +1,7 @@
 import { editing, instruments, isSynth, modules } from './project.js'
 import { patternName, patternCount, byId } from './timeline.js'
 import { timelineView } from './arranger.js'
-import { laboratory, pads } from './genome.js'
+import { laboratory, pads, modes } from './genome.js'
 import { keyboard, piano } from './piano.js'
 import { automationView } from './lanes.js'
 
@@ -108,7 +108,8 @@ function rack(p,ui) {
       <button class="more" data-act="tools" title="Settings · Right-click panel" aria-expanded="${tools}" aria-label="Settings for ${model(u)}">⋮</button>
       ${!fx&&isSynth(t)?`<div class="keys-bar">
         <button data-act="piano">Piano roll ↗</button>
-        ${t.genomes?`<select data-pad aria-label="Pad preset"><option value="">Pad presets</option>${pads.map(([n],i)=>`<option value="${i}">${n}</option>`).join('')}</select>
+        ${t.genomes?`<select data-morphogen-mode aria-label="Morphogen mode">${modes.map(mode=>`<option value="${mode}" ${mode===(t.mode??'anomaly')?'selected':''}>${mode}</option>`).join('')}</select>
+        <select data-pad aria-label="Pad preset"><option value="">Pad presets</option>${pads.map(([n],i)=>`<option value="${i}">${n}</option>`).join('')}</select>
         <button data-act="lab" aria-pressed="${ui.lab===t.id}">Genome</button>
         <button data-act="chord" title="Toggle a sustained minor ninth chord" aria-pressed="${ui.chord===t.id}">Hold Cm9</button>`:''}
         ${keyboard(t,ui)}

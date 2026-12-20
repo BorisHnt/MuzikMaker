@@ -1,3 +1,4 @@
+import { isMorphogenMode } from '../dsp/src/instruments/morphogen-modes.js'
 import { byId, MAX_PATTERNS, validateClips, validateTimeline } from './timeline.js'
 import { validateLanes } from './automation.js'
 import { catalog, createGenome } from '../dsp/src/index.js'
@@ -33,7 +34,7 @@ export function selectPattern(p,index) {
   p.pattern=index
 }
 export function track(type, bars) {
-  const extra=type==='morphogen-bz'?{genomes:[createGenome(73),createGenome(991)],parent:0,preview:false,child:null,seed:4218}:{}
+  const extra=type==='morphogen-bz'?{mode:'harmonic',genomes:[createGenome(73),createGenome(991)],parent:0,preview:false,child:null,seed:4218}:{}
   return {...makeModule(type), ...extra, name:instruments[type][0], mute:false, solo:false, gain:0, pan:0, fx:[],
     clips:Array(bars).fill(0), patterns:Array.from({length:4},() => synths[type]?[]:Array.from({length:32}, emptyStep))}
 }
@@ -111,8 +112,9 @@ export function validate(p) {
       for(const c of t.clips) int(c,-1,3)
       check(Array.isArray(t.patterns) && t.patterns.length===4)
     }
-    if(t.type!=='morphogen-bz') check(t.genomes===undefined)
+    if(t.type!=='morphogen-bz') check(t.genomes===undefined && t.mode===undefined)
     if(t.type==='morphogen-bz') {
+      check(t.mode===undefined || isMorphogenMode(t.mode))
       flag(t.preview); check(!t.preview || t.child)
       int(t.parent,0,1); int(t.seed,1,4294967295)
       check(Array.isArray(t.genomes) && t.genomes.length===2)

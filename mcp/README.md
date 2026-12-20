@@ -29,6 +29,10 @@ Le Worker refuse l'accès tant que la clé n'est pas configurée. En cas de pert
 
 Le schéma des opérations est dans `contract.js`. Toujours récupérer la révision via get_project avant d'éditer. Une modification manuelle intermédiaire invalide cette révision. En cas de timeout, relire avant de recommencer ; pas de réexécution automatique des écritures. Lorsque plusieurs onglets sont ouverts, fournir le studio_id de l'onglet voulu. Toutes les valeurs DSP utilisent les unités des modules. Les indices de pattern et d'arrangement commencent à zéro.
 
+Pour Morphogen BZ, `list_modules` expose les modes et les indices de presets. `get_project` avec `track` et `detail: true` retourne le patch complet. `set_morphogen` accepte un mode, un preset, une graine, les opérations génétiques, les 32 harmoniques et les gènes FM et granulaires. Utiliser `set_parameter` et `set_automation` pour les macros et les autres paramètres exposés.
+
+L’arrangeur accepte `add_clip`, `edit_clip` et `split_clip` en pas de séquenceur. Les clips se manipulent par UUID, ou par alias défini plus tôt dans le lot. `set_loop` règle la plage de boucle et `set_section` place un repère. `edit_note` modifie ou retire une note par UUID. `transport` accepte `seek` avec `step`.
+
 Exemple : dans `edit_project`, fournir la révision retournée par get_project et les opérations suivantes :
 
 ```json

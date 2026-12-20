@@ -58,6 +58,7 @@ Les projets acceptent 128 lignes et 256 points par ligne. Le JSON enregistre les
 
 Ouvrir [le projet de démonstration](examples/Morphogen-BZ.json) avec **Open** puis lancer la lecture. Ses quatre nappes entrent à huit secondes d’intervalle. Brume, Verre liquide, Poussière et Marée noire utilisent uniquement Morphogen. Une dernière colonne vide laisse les sons s’éteindre.
 
+- Le sélecteur propose **Harmonic**, **Ethereal**, **Organic**, **Abyss** et **Anomaly**. Les nouveaux instruments démarrent en Harmonic. Les anciens patches et projets sans mode reprennent leur son en Anomaly. Le mode est sauvegardé avec le projet et le patch.
 - Dans le rack, **Hold Cm9** maintient un accord pour travailler le son à la souris. Un deuxième clic le relâche. Échap coupe les voix. Cet accord de préécoute est exclu du rendu WAV.
 - **Pad presets** remplace les réglages et les génomes du synthé. **Genome** ouvre les 32 harmoniques et les réglages FM, grains et LFO. Le LFO anime le mélange entre les parents. Les paramètres secondaires incluent la largeur stéréo, l’attaque et le relâchement.
 - **Parent A** et **Parent B** placent Morph aux extrémités. **Cross** en bas crée un enfant à partir des deux parents. **Mutate** modifie une copie du génome sélectionné. **Generate** crée un enfant avec la graine affichée. Les opérations avancent cette graine. Le bouton **Child** rappelle le résultat. **Child → A** ou **Child → B** le recopie dans un parent. Déplacer Morph revient au mélange A/B.
