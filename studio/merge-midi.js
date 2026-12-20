@@ -1,20 +1,18 @@
 import { isSynth, uid } from './project.js'
 import { endOf, MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_PATTERNS, ordered } from './timeline.js'
-import { glideRoutes, isPolyphonic, naturalEnd, touches } from './voice-leading.js'
+import { glideEnd, glideRoutes, glideSources, isPolyphonic, naturalEnd, replaceGlideSources, touches } from './voice-leading.js'
 import { mergePatternAutomation } from './merge-automation.js'
 
 function flattenNotes(track,clips,start,transpose,velocity) {
   const entries=[],sources=new Map()
   for(const clip of clips) {
     const notes=track.patterns[clip.pattern]
-    const {outgoing,onsets}=isPolyphonic(track)?glideRoutes(notes):{outgoing:new Map(),onsets:new Map()}
+    const routes=isPolyphonic(track)?glideRoutes(notes):null
     for(let cycle=-clip.offset;cycle<clip.length;cycle+=clip.period)for(const original of notes) {
       if(original.start>=clip.period)continue
       const at=cycle+original.start
       if(at>=clip.length)continue
-      const linked=outgoing.get(original.id)
-      const finish=linked?.start<clip.period&&cycle+linked.start<clip.length
-        ?onsets.get(linked.id)??linked.start:naturalEnd(original,clip.period)
+      const finish=glideEnd(original,clip.period,routes,clip.length-cycle)
       const begin=Math.max(0,at),end=Math.min(clip.length,cycle+finish)
       if(end<=begin)continue
       if(entries.length>=MAX_MIDI_NOTES)throw Error(`The merged clip exceeds ${MAX_MIDI_NOTES} notes`)
@@ -40,13 +38,14 @@ function flattenNotes(track,clips,start,transpose,velocity) {
     const key=note.start+'/'+note.note
     if(positions.has(key)||note.duration<1/64)throw Error('The rendered clips contain overlapping identical note starts or a note shorter than the MIDI grid')
     positions.add(key)
-    if(!original.glideFrom)continue
-    const available=sources.get(original.glideFrom)
-    if(!available)continue
-    const source=available.findLast(from=>from.note.id!==note.id&&(
-      from.clip===clip&&from.cycle===cycle&&from.note.start<note.start||
-      touches(from.end,note.start)&&from.note.start<note.start))
-    if(source)note.glideFrom=source.note.id
+    const links=glideSources(original)
+    if(!links.length)continue
+    replaceGlideSources(note,links.map(id=>{
+      const source=sources.get(id)?.findLast(from=>from.note.id!==note.id&&(
+        from.clip===clip&&from.cycle===cycle&&from.note.start<note.start||
+        touches(from.end,note.start)&&from.note.start<note.start))
+      return source?.note.id??id
+    }))
   }
   return entries.map(e=>e.note).sort((a,b)=>a.start-b.start)
 }

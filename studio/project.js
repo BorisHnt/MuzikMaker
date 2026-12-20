@@ -160,6 +160,11 @@ export function validate(p) {
           if(s.velocityScale!==undefined)range(s.velocityScale,0,127)
           if(s.glide!==undefined)range(s.glide,0,8)
           if(s.glideFrom!=null)check(typeof s.glideFrom==='string'&&/^[a-z0-9-]{1,64}$/i.test(s.glideFrom))
+          if(s.glideSources!==undefined) {
+            check(Array.isArray(s.glideSources)&&s.glideSources.length>=2&&s.glideSources.length<=MAX_MIDI_NOTES)
+            check(s.glideFrom===s.glideSources[0]&&new Set(s.glideSources).size===s.glideSources.length)
+            for(const id of s.glideSources)check(typeof id==='string'&&/^[a-z0-9-]{1,64}$/i.test(id))
+          }
           if(s.curve!==undefined)range(s.curve,0,1)
           if(s.expression!==undefined)range(s.expression,0,1)
           if(s.bend!==undefined)range(s.bend,-12,12)

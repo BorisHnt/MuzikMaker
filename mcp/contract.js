@@ -18,6 +18,7 @@ const noteFields = {
   start:num('Start in sequencer steps'),note:int('MIDI pitch 0–127'),duration:num('Length in steps'),
   velocity:int('1–127'),slide:bool,glide:num('Automatic glide length, 0–8 steps'),
   glideFrom:{type:['string','null'],description:'Source note UUID or alias for a directed polyphonic glide. The slide plays from the end of the source to the start of the destination. Null uses automatic chord voice leading.'},
+  glideSources:{type:'array',uniqueItems:true,items:str('Source note UUID or alias'),description:'Replace the complete list of directed glide sources. Send slide: true to enable the links. Do not combine with glideFrom.'},
   bend:num('Final pitch offset in semitones -12 to 12'),curve:num('Glide shape 0–1'),
   expression:num('Final volume fraction 0–1'),accent:bool,detune:num('Pitch offset in semitones')
 }
@@ -45,10 +46,10 @@ export const operations = [
   op('clear_pattern',{track,pattern,clear_automation:bool},['pattern']),
   op('set_notes',{track,pattern,notes:{type:'array',maxItems:256,items:obj(noteFields,['start','note','duration'])},
     replace:{...bool,description:'Replace pattern notes by default. False appends.'}},['track','pattern','notes']),
-  op('edit_glide_links',{track,pattern,length:int('Pattern cycle length, defaults to the MIDI pattern period. A source may be reused for several destinations.'),
+  op('edit_glide_links',{track,pattern,length:int('Pattern cycle length, defaults to the MIDI pattern period. A destination may have several sources. A source may be reused for several destinations.'),
     links:{type:'array',minItems:1,maxItems:64,items:obj({
-      from:{type:['string','null'],description:'Source note UUID or alias. Null removes the destination’s link and disables its glide.'},
-      to:str('Destination note UUID or alias'),glide:num('Optional timing in steps if this note later uses automatic glide'),curve:num('Optional curve, 0 to 1')
+      from:{type:['string','null'],description:'Source note UUID or alias to add. Null removes all incoming links unless remove_from is supplied.'},
+      to:str('Destination note UUID or alias'),remove_from:str('With from set to null, remove just this source UUID or alias.'),glide:num('Optional timing in steps if this note later uses automatic glide'),curve:num('Optional curve, 0 to 1')
     },['from','to'])}},['track','pattern','links']),
   op('set_steps',{track,pattern,steps:{type:'array',maxItems:32,items:obj(drumFields,['step','on'])},
     replace:{...bool,description:'True clears steps before applying the batch. Default false.'}},['track','pattern','steps']),

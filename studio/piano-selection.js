@@ -1,5 +1,5 @@
 import { MAX_MIDI_NOTES } from './timeline.js'
-import { removeGlideLink, renewNoteIds } from './voice-leading.js'
+import { filterGlideLinks, renewNoteIds } from './voice-leading.js'
 
 export function selectedNotes(notes,ui,length) {
   const ids=ui.noteIds?.has(ui.note)?ui.noteIds:new Set([ui.note])
@@ -55,7 +55,7 @@ export function pasteNotes(destination,clipboard,start,length) {
   for(const n of copies) {
     n.start+=start
     if(n.start<0||n.start>length-1/64)throw Error('The notes do not fit at this position')
-    if(n.glideFrom&&!ids.has(n.glideFrom))removeGlideLink(n)
+    filterGlideLinks(n,id=>ids.has(id))
   }
   if(notePositionClash(copies,occupiedNotePositions(destination)))throw Error('A note already has the same pitch and start. Choose another paste position.')
   renewNoteIds(copies)
@@ -66,7 +66,7 @@ export function pasteNotes(destination,clipboard,start,length) {
 export function deleteSelectedNotes(destination,notes) {
   const ids=new Set(notes.map(n=>n.id))
   const remaining=destination.filter(n=>!ids.has(n.id))
-  for(const n of remaining)if(ids.has(n.glideFrom))removeGlideLink(n)
+  for(const n of remaining)filterGlideLinks(n,id=>!ids.has(id))
   destination.splice(0,destination.length,...remaining)
 }
 

@@ -3,7 +3,7 @@ import { synths, uid } from './project.js'
 import { MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_MIDI_STEPS, swingStep } from './timeline.js'
 import { baseRowHeight, pitchRows, topPitch } from './piano-viewport.js'
 import { editNoteGroup, noteCursor, notePositionClash, occupiedNotePositions, selectedNotes, selectNotes, setNoteCursor } from './piano-selection.js'
-import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic, millisPerStep, newChordGlide,
+import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, glideSources, isPolyphonic, millisPerStep, newChordGlide,
   naturalEnd, removeGlideLink, removeNote, setGlideLink, touches } from './voice-leading.js'
 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
@@ -69,19 +69,22 @@ function linkPath(from,to) {
   return `M${from.x} ${from.y} C${from.x+reach} ${from.y+lift} ${to.x-reach} ${to.y+lift} ${to.x} ${to.y}`
 }
 
-function glideDiagram(visible,links,length,top) {
+function glideDiagram(visible,branches,length,top) {
   const notes=new Map(visible.map(n=>[n.id,n]))
-  const lines=visible.map(note=>{
-    const source=notes.get(links.get(note.id)?.id)
-    if(!source)return ''
-    const from=anchor(source,true,length,top),to=anchor(note,false,length,top)
-    const d=source.start<note.start?linkPath(from,to):
-      linkPath(from,{x:length*100,y:from.y})+' '+linkPath({x:0,y:to.y},to)
-    return `<g data-glide-link="${note.id}" class="${note.glideFrom?'directed':'automatic'}">
-      <title>${pitch(source.note)} → ${pitch(note.note)} · Right-click to remove</title>
-      <path class="glide-link-line" vector-effect="non-scaling-stroke" d="${d}"/>
-      <path class="glide-link-hit" vector-effect="non-scaling-stroke" d="${d}"/>
-    </g>`
+  const lines=visible.flatMap(note=>{
+    const links=new Map((branches.get(note.id)??[]).map(branch=>[branch.entry.id,branch]))
+    return [...links.values()].map(({entry,source:voice})=>{
+      const source=notes.get(voice.id)
+      if(!source)return ''
+      const from=anchor(source,true,length,top),to=anchor(note,false,length,top)
+      const d=source.start<note.start?linkPath(from,to):
+        linkPath(from,{x:length*100,y:from.y})+' '+linkPath({x:0,y:to.y},to)
+      return `<g data-glide-link="${note.id}" data-link-source="${entry.reference??''}" class="${entry.reference?'directed':'automatic'}">
+        <title>${pitch(source.note)} → ${pitch(note.note)} · Right-click to remove</title>
+        <path class="glide-link-line" vector-effect="non-scaling-stroke" d="${d}"/>
+        <path class="glide-link-hit" vector-effect="non-scaling-stroke" d="${d}"/>
+      </g>`
+    })
   }).join('')
   const handles=visible.flatMap(note=>[false,true].map(out=>{
     const {x,y}=anchor(note,out,length,top),name=out?'out':'in'
@@ -113,10 +116,11 @@ export function piano(p,ui,name,model) {
   const clock={...p,length:p.gridLength??p.length}
   const time=step=>swingStep(clock,step+(p.rollOrigin??0))
   const glides=polyphonic?glidePlan(list,p.length,{time}):null
-  const source=selected&&glides?.links.get(selected.id)
+  const selectedBranches=(selected&&glides?.branches.get(selected.id))||[]
+  const source=selectedBranches[0]?.source
   const stepMs=millisPerStep(p)
-  const directed=selected&&polyphonic&&selected.glideFrom
-  const selectedGlide=selected&&(directed?glides.glide(selected):selected.glide??defaultChordGlide)
+  const directed=selected&&polyphonic&&glideSources(selected).length>0
+  const selectedGlide=selected&&(selectedBranches[0]?.steps??selected.glide??defaultChordGlide)
   const chord=selected&&list.filter(n=>n.start===selected.start)
   const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
   const tool=(id,title)=>`<button data-act="${id}" aria-pressed="${ui.tool===id}">${title}</button>`
@@ -126,20 +130,24 @@ export function piano(p,ui,name,model) {
     const style='left:'+s.start*100/p.length+'%;width:'+w*100/p.length+'%;top:calc('+(top-s.note)+' * var(--pitch-height))'
     const previous=!polyphonic&&s.slide?touchingNotes(list,s.start,p.length).at(-1):null
     const target=notePitch(s),curve=s.curve??1
-    const linked=polyphonic&&glides.links.has(s.id)
-    const start=linked?glides.onset(s):s.start
-    const glide=linked&&s.glideFrom?s.start-start:s.glide??defaultChordGlide
-    const source=glide>0?(polyphonic?glides.links.get(s.id)?.pitch:previous&&notePitch(previous)+(previous.bend??0)):null
-    const from=source??target, duration=glides?glides.end(s)-start:Math.min(s.duration,p.length)
-    const lead=s.start-start
-    const steps=Math.min(p.length-start,s.bend?duration:source==null?0:glide)
-    const points=steps>0?seq(17,i=>{
-      const time=i/16*steps
-      const pitch=source==null?target:from+(target-from)*curvedProgress(Math.min(1,time/glide),curve)
-      const bend=duration>lead?(s.bend??0)*curvedProgress(Math.max(0,(time-lead)/(duration-lead)),curve):0
-      return `${i?'L':'M'}${i*6.25} ${baseRowHeight*(from-pitch-bend)}`
-    }):''
-    const path=points?`<svg class="gliss" viewBox="0 0 100 1" preserveAspectRatio="none" style="left:${start*100/p.length}%;width:${steps*100/p.length}%;top:calc(${top-from+.5} * var(--pitch-height))"><path vector-effect="non-scaling-stroke" d="${points}"/></svg>`:''
+    const branches=glides?.branches.get(s.id)
+    const paths=branches?.length?branches.map(({entry,source})=>({
+      start:entry.onset,source:source.pitch,glide:entry.from?s.start-entry.onset:s.glide??defaultChordGlide
+    })):[{start:s.start,source:previous?notePitch(previous)+(previous.bend??0):null,glide:s.glide??defaultChordGlide}]
+    const path=paths.map(({start,source,glide})=>{
+      const from=glide>0?source??target:target
+      const duration=glides?glides.end(s)-start:Math.min(s.duration,p.length)
+      const lead=s.start-start
+      const steps=Math.min(p.length-start,s.bend?duration:source==null?0:glide)
+      if(steps<=0)return ''
+      const points=seq(17,i=>{
+        const at=i/16*steps
+        const current=glide>0?from+(target-from)*curvedProgress(Math.min(1,at/glide),curve):target
+        const bend=duration>lead?(s.bend??0)*curvedProgress(Math.max(0,(at-lead)/(duration-lead)),curve):0
+        return `${i?'L':'M'}${i*6.25} ${baseRowHeight*(from-current-bend)}`
+      })
+      return `<svg class="gliss" viewBox="0 0 100 1" preserveAspectRatio="none" style="left:${start*100/p.length}%;width:${steps*100/p.length}%;top:calc(${top-from+.5} * var(--pitch-height))"><path vector-effect="non-scaling-stroke" d="${points}"/></svg>`
+    }).join('')
     return `${path}
       <button data-event="${s.id}" aria-pressed="${active}" class="event ${active?'selected':''} ${s.slide?'slide':''}" title="${pitch(s.note)} · ${s.duration}/${p.division} · ${s.velocity}" style="${style}"><span>${pitch(s.note)}</span><i data-note-edge="left" title="Resize start"></i><i data-note-edge="right" title="Resize end"></i></button>`
   }).join('')
@@ -149,7 +157,7 @@ export function piano(p,ui,name,model) {
     <select data-piano="scale" aria-label="Scale">${Object.entries(scales).map(([k,[title]])=>`<option value="${k}" ${k===ui.scale?'selected':''}>${title}</option>`).join('')}</select>
     <label>MIDI bars <input data-midi-bars type="number" min="1" max="${MAX_MIDI_BARS}" value="${Math.ceil(p.length/p.division)}"></label>
     ${p.length>p.division*2?`<label>Go to bar <input data-midi-jump type="number" min="1" max="${Math.ceil(p.length/p.division)}" value="1"></label>`:''}</div>
-    ${linkMode?'<small class="glide-help">Drag from a note’s right dot to another note’s left dot. Right-click a link to remove it.</small>':''}
+    ${linkMode?'<small class="glide-help">Drag from a right dot to a left dot. Several notes can share a destination. Right-click a link to remove it.</small>':''}
     <div class="piano-zoom">
       <div class="piano-clipboard" role="group" aria-label="MIDI clipboard">
         <button data-act="copyNotes" title="Copy selected notes · Ctrl + C" ${selection.length?'':'disabled'}>Copy</button>
@@ -174,7 +182,7 @@ export function piano(p,ui,name,model) {
         <div class="ivory">${seq(pitchRows,i=>`<button data-pitch="${top-i}" class="${pitch(top-i).includes('♯')?'black':''}">${pitch(top-i)}</button>`)}</div>
         <div class="score${linkMode?' glide-mode':''}" data-top="${top}">
           ${seq(pitchRows,i=>`<div class="${allowed(ui,top-i)?'':'outside '}${(top-i)%12===0?'tonic':pitch(top-i).includes('♯')?'sharp':''}"></div>`)}
-          ${notes}${linkMode?glideDiagram(visible,glides.links,p.length,top):''}
+          ${notes}${linkMode?glideDiagram(visible,glides.branches,p.length,top):''}
           ${insertion===null?'':`<i class="note-insertion" style="left:${insertion*100/p.length}%"></i>`}<i id="cursor" hidden></i>
         </div>
         ${ui.lane==='automation'?'':`<div class="key-label">${ui.lane==='pitch'?'PITCH':ui.lane==='expression'?'EXPR.':'VELOCITY'}<br>${ui.lane==='pitch'?'+12':ui.lane==='expression'?'100%':'127'}<br>${ui.lane==='pitch'?'0':'·'}<br>${ui.lane==='pitch'?'−12':'0'}</div>
@@ -201,24 +209,25 @@ export function piano(p,ui,name,model) {
     <button data-act="duplicate">Duplicate</button><button data-act="delete">×</button>`:
     '<small>Use Select and drag to select notes. Shift-click adds or removes a note.</small>'}</div>
     ${selected&&ui.lane==='pitch'?`<div class="note-details">
-      ${directed?`<div><small>Linked glide</small><strong>${source?Math.round(selectedGlide*stepMs)+' ms':'Source unavailable'}</strong></div>`
+      ${directed?`<div><small>${glideSources(selected).length} linked source${glideSources(selected).length===1?'':'s'}</small><strong>${source?[...new Set(selectedBranches.map(({steps})=>Math.round(steps*stepMs)))].join(' / ')+' ms':'Source unavailable'}</strong></div>`
         :field('glide','Glide steps · '+Math.round(selectedGlide*stepMs)+' ms',0,8,'any',defaultChordGlide)}
       ${field('curve','S-curve',0,1,.01,1)}${field('bend','Bend · semitones',-12,12,.01)}
       ${polyphonic&&selected.slide?glideSource(list,selected,p.length,source):''}
-      ${source||selected.bend?`<button data-act="hearPitch" ${source?`data-start-pitch="${source.pitch}" data-glide-steps="${selectedGlide}"`:''}>Hear pitch</button>`:''}
-      ${polyphonic&&!directed&&selected.slide&&chord.some(n=>n!==selected&&n.slide&&!n.glideFrom)?'<button data-act="chordGlideTiming">Apply timing to chord</button>':''}</div>`:''}
+      ${source||selected.bend?`<button data-act="hearPitch" ${source?`data-glide-preview="${selectedBranches.map(({source,steps})=>[source.pitch,steps].join(':')).join(',')}"`:''}>Hear pitch</button>`:''}
+      ${polyphonic&&!directed&&selected.slide&&chord.some(n=>n!==selected&&n.slide&&!glideSources(n).length)?'<button data-act="chordGlideTiming">Apply timing to chord</button>':''}</div>`:''}
     ${selected&&ui.lane==='expression'?`<div class="note-details">${field('expression','End level',0,1,.01,1)}<small>Each voice fades from its original velocity to the selected fraction.</small></div>`:''}
     <div class="keys-bar"><button data-act="rack">Rack ↗</button><button data-act="clearRow">Clear track</button>
     <button data-act="quantize">Quantize</button><label>Steps <input data-midi-steps type="number" min="1" max="${Math.max(p.length,MAX_MIDI_BARS*p.division)}" value="${p.length}"></label>${keyboard(t,ui)}</div>`
 }
 
 function glideSource(list,note,length,match) {
-  const sources=list.filter(n=>canLinkGlide(n,note,length)).sort((a,b)=>b.start-a.start||a.note-b.note)
+  const linked=new Set(glideSources(note))
+  const sources=list.filter(n=>canLinkGlide(n,note,length)&&!linked.has(n.id)).sort((a,b)=>b.start-a.start||a.note-b.note)
   const automatic=match&&list.find(n=>n.id===match.id)
   return `<label>Glide source<select data-glide-source>
-    <option value="">${!note.glideFrom&&automatic?'Auto · '+pitch(automatic.note):'Auto'}</option>
-    ${sources.map(n=>`<option value="${n.id}" ${n.id===note.glideFrom?'selected':''}>${pitch(n.note)} · Step ${+(n.start+1).toFixed(3)}</option>`).join('')}
-    ${note.glideFrom&&!sources.some(n=>n.id===note.glideFrom)?`<option value="${note.glideFrom}" selected>Source unavailable</option>`:''}
+    <option value="" selected disabled>${linked.size?'Add a source':automatic?'Auto · '+pitch(automatic.note):'Auto'}</option>
+    ${linked.size?'<option value="auto">Use automatic glide</option>':''}
+    ${sources.map(n=>`<option value="${n.id}">${pitch(n.note)} · Step ${+(n.start+1).toFixed(3)}</option>`).join('')}
   </select></label>`
 }
 
@@ -228,7 +237,7 @@ export function unlinkRollGlide(e,p,ui,commit) {
   e.preventDefault()
   const note=p.tracks[ui.row].patterns[p.pattern].find(n=>n.id===link.dataset.glideLink)
   if(note) {
-    removeGlideLink(note)
+    removeGlideLink(note,link.dataset.linkSource)
     selectNotes(ui,[note])
     commit()
   }

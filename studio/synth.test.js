@@ -6,7 +6,7 @@ import { applyPad, genetics, loadGenome, pads, saveGenome } from './genome.js'
 import { newNote, putNote } from './piano.js'
 import { Engine } from './engine.js'
 import { bounce } from './bounce.js'
-import { glideRoutes, matchVoices } from './voice-leading.js'
+import { glideRoutes, glideSources, matchVoices, removeGlideLink, setGlideLink } from './voice-leading.js'
 import { captureNotes, editNoteGroup, notePositionClash, occupiedNotePositions, pasteNotes } from './piano-selection.js'
 
 const block=()=>[new Float32Array(128),new Float32Array(128)]
@@ -241,7 +241,7 @@ test('A held voice splits into independent pitches and a later destination conti
     const high={...newNote(2,72,3),slide:true,glideFrom:source.id,curve:1,glide:3}
     const next={...newNote(5,52),slide:true,glideFrom:source.id,glide:1}
     t.patterns[0]=[source,high,low,next]
-    assert.equal(glideRoutes(t.patterns[0]).parents.get(next.id),low.id)
+    assert.equal(glideRoutes(t.patterns[0]).incoming.get(next.id)[0].from,low.id)
     const e=new Engine(48000),out=block(),events=[]
     e.update(p)
     const synth=e.tracks.get(t.id).units.get(t.id),onEvent=synth.onEvent.bind(synth)
@@ -265,6 +265,65 @@ test('A held voice splits into independent pitches and a later destination conti
     assert.equal(events.at(-1).from,events.find(event=>event.note===55).id,type)
     assert.equal(events.at(-1).note,52,type)
   }
+})
+
+test('Two held voices converge independently and arrive at the written note together',()=>{
+  for(const type of ['atlas-s2','nexus-f4','morphogen-bz']) {
+    const {p,t}=song(type)
+    p.length=16
+    const low=newNote(0,48,1),high=newNote(0,72,3),target={...newNote(6,60,2),curve:0}
+    setGlideLink(low,target)
+    setGlideLink(high,target)
+    t.patterns[0]=[low,high,target]
+    const e=new Engine(48000),out=block(),transitions=[],attacks=[]
+    e.update(p)
+    const synth=e.tracks.get(t.id).units.get(t.id),onEvent=synth.onEvent.bind(synth)
+    synth.onEvent=event=>{
+      if(event.type==='noteOn')attacks.push(event.note)
+      if(event.type!=='noteTransition'){onEvent(event);return}
+      const voice=synth.voices.find(v=>v.id===event.fromId)
+      const phase=voice.phase.slice(),age=voice.t,level=voice.env.value
+      onEvent(event)
+      assert.equal(voice.id,event.id,type)
+      assert.deepEqual(voice.phase,phase,type)
+      assert.equal(voice.t,age,type)
+      assert.equal(voice.env.value,level,type)
+      transitions.push([event.fromId,event.id,e.frame+event.offset,event.glideStart,event.glideSteps])
+    }
+    while(e.frame<24100)e.render(out,true)
+    assert.deepEqual(attacks,[48,72],type)
+    assert.deepEqual(transitions,[[1,3,6000,48,5],[2,4,18000,72,3]],type)
+    const lowVoice=synth.voices.find(v=>v.id===3),highVoice=synth.voices.find(v=>v.id===4)
+    assert.ok(lowVoice.note>48&&lowVoice.note<60,type)
+    assert.ok(highVoice.note<72&&highVoice.note>60,type)
+    while(e.frame<36128)e.render(out,true)
+    assert.deepEqual([lowVoice.note,highVoice.note],[60,60],type)
+    while(e.frame<48128)e.render(out,true)
+    assert.equal(e.tracks.get(t.id).pending.length,0,type)
+
+    e.seek(4)
+    e.render(out,true)
+    const chased=synth.voices.filter(v=>v.active).map(v=>v.note).sort((a,b)=>a-b)
+    assert.equal(chased.length,2,type)
+    assert.ok(chased[0]>55&&chased[0]<56,type)
+    assert.ok(chased[1]>67&&chased[1]<68.01,type)
+  }
+})
+
+test('Removing or copying a convergence retains the other glide links',()=>{
+  const low=newNote(0,48),high=newNote(0,60),target=newNote(6,60)
+  setGlideLink(low,target)
+  setGlideLink(high,target)
+  setGlideLink(low,target)
+  assert.deepEqual(glideSources(target),[low.id,high.id])
+  const [copyLow,copyTarget]=pasteNotes([],captureNotes([low,target]),1,16)
+  assert.deepEqual(glideSources(copyTarget),[copyLow.id])
+  removeGlideLink(target,high.id)
+  assert.deepEqual(glideSources(target),[low.id])
+  assert.equal(target.slide,true)
+  removeGlideLink(target,low.id)
+  assert.deepEqual(glideSources(target),[])
+  assert.equal(target.slide,false)
 })
 
 test('Pitch motion reaches the grains that were already sounding in Morphogen',()=>{

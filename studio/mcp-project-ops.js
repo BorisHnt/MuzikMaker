@@ -148,7 +148,12 @@ export function extraOperation(p,a,{getTrack,getUnit,getClip,created,resolve,ban
       for(const link of a.links) {
         const note=byId.get(resolve(link.to))
         check(note,'Unknown destination note')
-        if(link.from===null)removeGlideLink(note)
+        if(link.remove_from!==undefined) {
+          check(link.from===null,'Set from to null to remove a specific source')
+          const source=byId.get(resolve(link.remove_from))
+          check(source,'Unknown source note')
+          removeGlideLink(note,source.id)
+        } else if(link.from===null)removeGlideLink(note)
         else {
           const source=byId.get(resolve(link.from))
           check(source&&canLinkGlide(source,note,length),'Choose an earlier source note or one that meets the destination at the loop boundary')

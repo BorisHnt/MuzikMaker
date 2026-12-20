@@ -11,7 +11,7 @@ import { byId, endOf, localStep, MAX_MIDI_NOTES, MAX_PATTERNS, midiPeriod, patte
 import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
 import { views, format } from './views.js'
 import { keys, root, newNote, putNote, editRoll, quantize, unlinkRollGlide } from './piano.js'
-import { defaultChordGlide, isPolyphonic, millisPerStep, newChordGlide, removeNote, renewNoteIds, setGlideLink } from './voice-leading.js'
+import { defaultChordGlide, glideSources, isPolyphonic, millisPerStep, newChordGlide, removeNote, renewNoteIds, replaceGlideSources, setGlideLink } from './voice-leading.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
 import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
@@ -475,14 +475,14 @@ main.onclick=e=>{
       while(start<editProject().length && listNotes.some(s=>s.start===start && s.note===selected.note))start++
       if(start>editProject().length-1/64)return notify('No space after this note')
       const copy={...selected,id:uid(),start}
-      if(copy.glideFrom)copy.glideFrom=null
+      if(glideSources(copy).length)replaceGlideSources(copy,[])
       if(!putNote(listNotes,copy))return notify(`Maximum ${MAX_MIDI_NOTES} notes`)
       selectNotes(ui,[copy]);break
     }
     case 'quantize': if(!quantize(editProject(),ui))return notify('Quantize would overlap identical pitches');break
     case 'noteSlide': selected.slide=!selected.slide;selected.glide??=newChordGlide;ui.lane='pitch';break
     case 'hearPitch':
-      if(selected)hearPitch(t,selected,el.dataset.startPitch,el.dataset.glideSteps)
+      if(selected)hearPitch(t,selected,el.dataset.glidePreview)
       return
     case 'chordGlide': {
       if(!selected||!isPolyphonic(t))return
@@ -494,7 +494,7 @@ main.onclick=e=>{
     }
     case 'chordGlideTiming': {
       if(!selected||!isPolyphonic(t))return
-      for(const n of listNotes)if(n.start===selected.start&&n.slide&&!n.glideFrom) {
+      for(const n of listNotes)if(n.start===selected.start&&n.slide&&!glideSources(n).length) {
         n.glide=selected.glide??defaultChordGlide
         n.curve=selected.curve??1
       }
@@ -750,7 +750,7 @@ main.onchange=e=>{
     const n=notes.find(n=>n.id===ui.note), from=notes.find(n=>n.id===el.value)
     if(n) {
       if(from)setGlideLink(from,n)
-      else if(!el.value)n.glideFrom=null
+      else if(el.value==='auto')replaceGlideSources(n,[])
       commit()
     }
     return
@@ -883,41 +883,52 @@ $('#wav').onclick=()=>{
 render()
 if(badSave)notify('Local project unavailable · Demo loaded')
 
-let auditionNotes=[], auditionTimer
+let auditionNotes=[], auditionTimer, auditionDelays=[]
 function stopAudition() {
   clearTimeout(auditionTimer)
+  for(const timer of auditionDelays)clearTimeout(timer)
+  auditionDelays=[]
   for(const {track,id} of auditionNotes)audio.send({live:{track,event:{type:'noteOff',id}}})
   auditionNotes=[]
 }
-async function hearPitch(t,note,source,steps) {
+async function hearPitch(t,note,preview) {
   if(playing)return notify('Pause playback to hear the selected pitch')
   if(!await activate()||playing)return
   stopAudition()
-  const id=uid()
   const clip=ui.view==='arranger'&&ui.editor==='clip'?byId(t,ui.clip):null
   const transpose=clip?.transpose??0
-  const pitch=Math.min(127,Math.max(0,note.note+note.detune+transpose))
+  const pitch=n=>Math.min(127,Math.max(0,n+transpose))
   const velocity=Math.min(1,note.velocity/127*(note.velocityScale??1)*(clip?.velocity??100)/100)
   const stepMs=millisPerStep(p)
-  const glideSteps=steps===undefined?note.glide??defaultChordGlide:Number(steps)
-  const lead=note.glideFrom&&steps!==undefined?glideSteps:0
-  const duration=note.bend?lead+note.duration:glideSteps
+  const directed=glideSources(note).length>0
+  const voices=preview?preview.split(',').map(pair=>{
+    const [source,steps]=pair.split(':').map(Number)
+    return {source,steps,id:uid()}
+  }):[{steps:note.glide??defaultChordGlide}]
   const play=event=>audio.send({live:{track:t.id,event}})
-  const finish=type=>{
-    const next=uid()
-    play({type,id:next,fromId:id,note:pitch,velocity,glideSteps,duration,articulationDelaySteps:lead,bend:note.bend,curve:note.curve})
-    auditionNotes=[{track:t.id,id:next}]
-    auditionTimer=setTimeout(stopAudition,Math.max(450,duration*stepMs+180))
-  }
-  if(source===undefined)finish('noteOn')
-  else {
-    play({type:'noteOn',id,note:Math.min(127,Math.max(0,Number(source)+transpose)),velocity})
-    auditionNotes=[{track:t.id,id}]
-    auditionTimer=setTimeout(()=>{
+  const longest=Math.max(...voices.map(voice=>voice.steps))
+  const attack=Math.max(220,Math.min(1200,t.params.attack*1000||0))
+  const timers=[]
+  const finish=({id,steps},delay=0)=>{
+    const start=()=>{
       if(playing){stopAudition();return}
-      finish('noteTransition')
-    },Math.max(220,Math.min(1200,t.params.attack*1000||0)))
+      const next=uid(),lead=directed&&id?steps:0
+      play({type:id?'noteTransition':'noteOn',id:next,fromId:id,note:pitch(note.note+note.detune),velocity,
+        glideSteps:steps,duration:note.bend?lead+note.duration:steps,articulationDelaySteps:lead,bend:note.bend,curve:note.curve})
+      auditionNotes=auditionNotes.filter(voice=>voice.id!==id).concat({track:t.id,id:next})
+    }
+    if(delay)timers.push(setTimeout(start,delay))
+    else start()
   }
+  for(const voice of voices) {
+    if(preview) {
+      play({type:'noteOn',id:voice.id,note:pitch(voice.source),velocity})
+      auditionNotes.push({track:t.id,id:voice.id})
+    }
+    finish(voice,preview?attack+(directed?longest-voice.steps:0)*stepMs:0)
+  }
+  auditionDelays=timers
+  auditionTimer=setTimeout(stopAudition,(preview?attack:0)+Math.max(450,(longest+(note.bend?note.duration:0))*stepMs+180))
 }
 function requireAudio() {
   if(!audio.node||audio.context?.state!=='running')throw Error('Click Audio on in MuzikMaker first')

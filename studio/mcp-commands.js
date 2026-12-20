@@ -1,5 +1,5 @@
 import { extraOperation, removeTracks } from './mcp-project-ops.js'
-import { removeNote } from './voice-leading.js'
+import { removeNote, replaceGlideSources } from './voice-leading.js'
 import { applyNexusAlgorithm, applyNexusPreset } from './nexus.js'
 import { nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
 import { algorithms as nexusAlgorithms } from '../dsp/src/instruments/nexus-graph.js'
@@ -119,7 +119,10 @@ export async function editProject(current,args) {
   }
   const noteArticulation=['velocity','slide','glide','bend','curve','expression','accent','detune']
   const assignGlideSource=(n,a)=>{
-    if(own(a,'glideFrom'))n.glideFrom=a.glideFrom===null?null:resolve(a.glideFrom)
+    if(own(a,'glideSources')) {
+      check(!own(a,'glideFrom')&&Array.isArray(a.glideSources)&&a.glideSources.length<=MAX_MIDI_NOTES,'Provide a list of glide sources')
+      replaceGlideSources(n,[...new Set(a.glideSources.map(resolve))])
+    } else if(own(a,'glideFrom'))replaceGlideSources(n,a.glideFrom===null?[]:[resolve(a.glideFrom)])
   }
   const readNote=a=>{
     check(a&&numeric(a.start,0,MAX_MIDI_STEPS-1/64)&&integer(a.note,0,127)&&numeric(a.duration,1/64,MAX_MIDI_STEPS),'Invalid note')
