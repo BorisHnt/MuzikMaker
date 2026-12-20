@@ -1,10 +1,11 @@
+import { compileSong, localStep, MAX_STEPS, patternCount, songLength, songTime } from './timeline.js'
 import { catalog } from '../dsp/src/index.js'
 import { clamp, lerp, P } from '../dsp/src/core.js'
 
 const modules=new Map(catalog.map(m=>[m.id,m]))
 const gain=P(0,-60,6,'dB'),pan=P(0,-1,1)
 export const curves=['linear','exponential','bezier','step']
-export const span=(p,scope)=>p.length*(scope==='song'?p.tracks[0].clips.length:1)
+export const span=(p,scope)=>scope==='song'?songLength(p):p.length
 
 // Targets survive reordering. Two instances of the same effect remain independent.
 export function targets(p) {
@@ -40,9 +41,12 @@ export function validateLanes(p,ids,check) {
   for(const l of p.lanes) {
     check(typeof l.id==='string' && /^[a-z0-9-]{1,64}$/i.test(l.id) && !ids.has(l.id))
     ids.add(l.id)
-    check([0,1,2,3,'song'].includes(l.scope) && typeof l.enabled==='boolean')
+    check(typeof l.enabled==='boolean')
     const destination=specs.get(l.target),pair=l.target+'@'+l.scope
     check(destination && !used.has(pair))
+    const row=p.tracks[destination.row]
+    check(l.scope==='song'||Number.isInteger(l.scope)&&l.scope>=0&&
+      (row?Array.isArray(row.patterns[l.scope]):l.scope<patternCount(p)))
     used.add(pair)
     const {spec}=destination
     const valid=v=>Number.isFinite(v) && v>=spec.min && v<=spec.max && (!spec.step||Number.isInteger(v))
@@ -50,7 +54,7 @@ export function validateLanes(p,ids,check) {
     check(Array.isArray(l.points) && l.points.length>0 && l.points.length<=256)
     let last=-1
     for(const pt of l.points) {
-      check(Number.isFinite(pt.at) && pt.at>=0 && pt.at<= (l.scope==='song'?2048:32) && pt.at>last)
+      check(Number.isFinite(pt.at) && pt.at>=0 && pt.at<= (l.scope==='song'?MAX_STEPS:32) && pt.at>last)
       check(valid(pt.value) && pt.value>=l.min && pt.value<=l.max)
       check(curves.includes(pt.curve) && (!spec.step||pt.curve==='step'))
       check(Number.isFinite(pt.tension) && pt.tension>=0 && pt.tension<=1)
@@ -85,7 +89,8 @@ export function valueAt(lane,at) {
 
 // Compile at project change time. Reuse 128-sample control buffers on the audio thread.
 export class Automation {
-  constructor(p) {
+  constructor(p,song=compileSong(p)) {
+    this.song=song
     this.project=p
     this.buses=new Map()
     this.controls=[]
@@ -114,12 +119,13 @@ export class Automation {
     const p=this.project
     for(const c of this.controls) {
       for(let i=0;i<128;i++) {
-        const at=((frame+i)/duration)%this.length
+        const step=(frame+i)/duration
+        const at=p.song?songTime(p,step):step%this.length
         if(c.song)c.samples[i]=valueAt(c.song,at)
         else {
-          const index=p.song?p.tracks[c.row].clips[Math.floor(at/p.length)]:p.pattern
-          const lane=c.patterns[index]
-          c.samples[i]=lane?valueAt(lane,at%p.length):c.base
+          const clip=this.song?.[c.row][Math.floor(at)]
+          const lane=c.patterns[p.song?clip?.pattern:p.pattern]
+          c.samples[i]=lane?valueAt(lane,clip?localStep(clip,at):at):c.base
         }
       }
     }

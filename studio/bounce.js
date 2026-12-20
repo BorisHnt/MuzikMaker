@@ -2,7 +2,9 @@ import { Engine } from './engine.js'
 
 export function bounce(project, rate=48000) {
   const engine = new Engine(rate)
-  engine.update(project)
+  // A rehearsal loop never crops or repeats part of the exported song.
+  const a=project.arrangement
+  engine.update(a?.loop.enabled?{...project,arrangement:{...a,loop:{...a.loop,enabled:false}}}:project)
   const frames = Math.round(engine.duration*engine.steps)
   if(frames>rate*300) throw Error('WAV export is limited to five minutes.')
   const bytes = new ArrayBuffer(44+frames*4)

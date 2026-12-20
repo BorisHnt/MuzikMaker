@@ -1,5 +1,5 @@
 import { curves, interpolate, legalValue, makeLane, span, targets, valueAt } from './automation.js'
-import { patterns } from './project.js'
+import { patternName } from './timeline.js'
 import { clamp } from '../dsp/src/core.js'
 
 const colors=['#73d3ba','#bfd598','#b79bde','#ecae69','#8ab8df']
@@ -39,28 +39,28 @@ function graph(lane,from,size,selected) {
 
 export function automationView(p,ui,scope) {
   const all=targets(p),song=scope==='song',length=span(p,scope)
-  const size=Math.min(length,song&&ui.zoom?ui.zoom*p.length:length)
-  const from=song?Math.min(length-size,Math.floor(ui.slot*p.length/size)*size):0
+  const size=Math.min(length,song&&ui.zoom?ui.zoom*p.division:length)
+  const from=song?Math.min(length-size,Math.floor(ui.at/size)*size):0
   const row=ui.row
   const available=[...all].filter(([,v])=>v.row===row||v.row===-1)
   const lanes=(p.lanes||[]).filter(l=>l.scope===scope && available.some(([id])=>id===l.target))
   const lane=lanes.find(l=>l.id===ui.laneId)
-  const count=Math.max(1,Math.min(8,Math.ceil(size/(song?p.length:p.division/4))))
-  const grid=Array.from({length:count},(_,i)=>`<b>${String(1+Math.floor((from+size*i/count)/(song?p.length:p.division/4))).padStart(2,'0')}</b>`).join('')
+  const count=Math.max(1,Math.min(8,Math.ceil(size/(song?p.division:p.division/4))))
+  const grid=Array.from({length:count},(_,i)=>`<b>${String(1+Math.floor((from+size*i/count)/(song?p.division:p.division/4))).padStart(2,'0')}</b>`).join('')
   const track=p.tracks[row]
-  const title=song?'Song':('Pattern '+patterns[scope])
+  const title=song?'Song':('Pattern '+patternName(scope))
   return `<section class="automation" data-scope="${scope}" data-from="${from}" data-size="${size}">
     <div class="heading auto-head"><div><h2>Automations</h2><small>${title} / ${escape(track.name)}</small></div>
       <button data-auto-act="add">+ Parameter</button>
       <select aria-label="Automation snap" data-auto="snap">${options([[1,'Snap 1/'+p.division],[.5,'Snap 1/'+p.division*2],[.25,'Snap 1/'+p.division*4],[0,'Free']],ui.autoSnap??1)}</select>
       <button data-auto-act="draw" aria-pressed="${!!ui.drawCurve}">Draw curve</button>
-      ${song?`<select data-auto="zoom" aria-label="Timeline range">${options([[0,'View all'],[1,'1 slot'],[4,'4 slots']],ui.zoom||0)}</select>`:''}
+      ${song?`<select data-auto="zoom" aria-label="Timeline range">${options([[0,'View all'],[1,'1 bar'],[4,'4 bars']],ui.zoom||0)}</select>`:''}
     </div>
     ${song?`<div class="auto-source"><label>Track <select data-auto="row">${options(p.tracks.map((t,r)=>[r,escape(t.name)]),row)}</select></label>
       <button data-act="mode" aria-pressed="${p.song}">${p.song?'Song ↻':'Play in song mode'}</button>
-      <small>${ui.zoom?'Click a slot number to change the visible range':'Song curves override matching pattern curves'}</small></div>`:''}
+      <small>${ui.zoom?'Click the ruler to change the visible range':'Song curves override matching pattern curves'}</small></div>`:''}
     <div class="automation-grid" style="--cells:${count}">
-      <div class="auto-ruler"><small>${song?'SLOT':'BEAT'}</small><div>${grid}</div></div>
+      <div class="auto-ruler"><small>${song?'BAR':'BEAT'}</small><div>${grid}</div></div>
       ${lanes.map((l,i)=>{
         const {key,name,spec}=all.get(l.target),fold=ui.folded.has(l.id)
         return `<div class="auto-lane ${l===lane?'current':''} ${fold?'folded':''} ${l.enabled?'':'disabled'}" data-lane="${l.id}" style="--ink:${colors[i%colors.length]}">
@@ -97,7 +97,7 @@ function details(lane,{key,spec},ui,length) {
     <button data-auto-act="remove">Remove lane</button></div>`
 }
 
-export function laneAction(el,p,ui,choose,notify) {
+export function laneAction(el,p,ui,choose,notify,length=p.length) {
   const box=el.closest('.automation')||el,scope=scopeOf(box)
   const l=el.closest('[data-lane]')?.dataset.lane
   if(l && l!==ui.laneId){ui.laneId=l;ui.point=0}
@@ -110,7 +110,7 @@ export function laneAction(el,p,ui,choose,notify) {
       if(p.lanes?.length>=128)return notify('Maximum 128 lanes per project')
       choose('Add automation',choices.map(([id,v])=>[id,v.name+' / '+label(v.key)]),target=>{
         if(scope!=='song')ui.lane='automation'
-        const next=makeLane(p,target,scope)
+        const next=makeLane({...p,length},target,scope)
         p.lanes??=[]
         p.lanes.push(next)
         ui.laneId=next.id;ui.point=0

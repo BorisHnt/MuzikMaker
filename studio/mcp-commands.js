@@ -1,4 +1,6 @@
-import { validate, instruments, modules, track, makeModule, isSynth, uid } from './project.js'
+import { upgrade, MAX_PATTERNS, MAX_STEPS, songLength, endOf } from './timeline.js'
+import { insertClip } from './clips.js'
+import { validate, selectPattern, blankPattern, instruments, modules, track, makeModule, isSynth, uid } from './project.js'
 import { newNote } from './piano.js'
 import { targets, makeLane } from './automation.js'
 
@@ -19,8 +21,8 @@ export async function projectInfo(p,args={}) {
   check(args.track===undefined||t,'Unknown track')
   check(!args.detail||t,'Specify a track UUID for detailed patterns')
   return {
-    revision:await revision(p),bpm:p.bpm,swing:p.swing,length:p.length,division:p.division,master:p.master,pattern:p.pattern,song:p.song,slots:p.tracks[0].clips.length,
-    tracks:p.tracks.map(({patterns,genomes,child,...t})=>({...t,patternCounts:patterns.map(a=>isSynth(t)?a.length:a.filter(s=>s.on).length)})),
+    revision:await revision(p),bpm:p.bpm,swing:p.swing,length:p.length,division:p.division,master:p.master,pattern:p.pattern,song:p.song,slots:Math.ceil(songLength(p)/p.length),arrangement:p.arrangement,
+    tracks:p.tracks.map(({patterns,genomes,child,...t})=>({...t,patternCounts:patterns.map(a=>!a?0:isSynth(t)?a.length:a.filter(s=>s.on).length)})),
     automationTargets:[...targets(p)].map(([id,{name,key,spec}])=>({id,name,key,min:spec.min,max:spec.max,step:spec.step})),
     lanes:(p.lanes||[]).map(({points,...l})=>({...l,pointCount:points.length})),
     ...(args.detail?{detail:{id:t.id,patterns:t.patterns,lanes:(p.lanes||[]).filter(l=>targets(p).get(l.target)?.row===p.tracks.indexOf(t))}}:{})
@@ -29,12 +31,16 @@ export async function projectInfo(p,args={}) {
 export async function editProject(current,args) {
   check(args.revision===await revision(current),'Project changed since get_project; reread before editing')
   check(Array.isArray(args.operations)&&args.operations.length>0&&args.operations.length<=64,'Expected 1–64 operations')
-  const p=structuredClone(current), aliases=new Map(), results=[]
+  const p=upgrade(structuredClone(current)), aliases=new Map(), results=[]
   const resolve=id=>aliases.get(id)||id
   const getTrack=id=>{const t=p.tracks.find(t=>t.id===resolve(id));check(t,'Unknown track: '+id);return t}
   const getUnit=id=>{const u=p.tracks.flatMap(t=>[t,...t.fx]).find(u=>u.id===resolve(id));check(u,'Unknown unit: '+id);return u}
   const remember=(alias,id)=>{if(alias!==undefined){check(typeof alias==='string'&&/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(alias)&&!aliases.has(alias),'Invalid/duplicate alias');aliases.set(alias,id)}return id}
-  const bank=(t,a)=>{check(integer(a,0,3),'Invalid pattern');return t.patterns[a]}
+  const bank=(t,a)=>{
+    check(integer(a,0,MAX_PATTERNS-1),'Invalid pattern')
+    while(t.patterns.length<=a)t.patterns.push(null)
+    return t.patterns[a]??=blankPattern(t)
+  }
   const param=(u,k,v)=>{const s=modules.get(u.type).parameters[k];check(own(modules.get(u.type).parameters,k)&&numeric(v,s.min,s.max)&&(!s.step||Number.isInteger(v)),'Invalid parameter or value: '+k);u.params[k]=v;if(k==='morph'&&u.preview)u.preview=false}
   for(const a of args.operations) {
     check(a&&typeof a==='object','Invalid operation')
@@ -42,7 +48,8 @@ export async function editProject(current,args) {
       case 'set_tempo': check(numeric(a.bpm,40,240),'Invalid BPM');p.bpm=Math.round(a.bpm*10)/10;break
       case 'add_track': {
         check(p.tracks.length<16&&own(instruments,a.type),'Unknown instrument or 16-track limit')
-        const t=track(a.type,p.tracks[0].clips.length)
+        const t=track(a.type,0)
+        bank(t,p.pattern)
         if(a.name!==undefined){check(nameOk(a.name),'Invalid track name');t.name=a.name}
         p.tracks.push(t);results.push({op:a.op,id:remember(a.alias,t.id)});break
       }
@@ -74,11 +81,26 @@ export async function editProject(current,args) {
         for(const k of ['velocity','slide','glide','bend','curve','expression'])if(own(a,k))n[k]=a[k]
         b.push(n);results.push({op:a.op,id:n.id});break
       }
-      case 'set_clip': {const t=getTrack(a.track);check(integer(a.slot,0,t.clips.length-1)&&integer(a.pattern,-1,3),'Invalid clip');t.clips[a.slot]=a.pattern;break}
-      case 'add_slot': check(p.tracks[0].clips.length<64,'64-slot limit');for(const t of p.tracks)t.clips.push(-1);break
+      case 'set_clip': {
+        const t=getTrack(a.track),start=a.slot*p.length
+        check(integer(a.slot,0,Math.ceil(songLength(p)/p.length)-1)&&integer(a.pattern,-1,MAX_PATTERNS-1),'Invalid clip')
+        const length=Math.min(p.length,songLength(p)-start)
+        const overlaps=t.clips.filter(c=>c.start<start+length&&endOf(c)>start)
+        check(overlaps.every(c=>c.start===start&&c.length===length),'Free-form clips occupy this slot')
+        if(overlaps.length)t.clips.splice(t.clips.indexOf(overlaps[0]),1)
+        if(a.pattern!==-1){
+          bank(t,a.pattern)
+          insertClip(p,t,start,length,a.pattern)
+        }
+        break
+      }
+      case 'add_slot':
+        check(songLength(p)+p.length<=MAX_STEPS,'Timeline full')
+        p.arrangement.length+=p.length
+        break
       case 'set_automation': {
         check(targets(p).has(a.target),'Unknown automation target')
-        check([0,1,2,3,'song'].includes(a.scope)&&Array.isArray(a.points)&&a.points.length>0&&a.points.length<=256,'Invalid automation')
+        check((a.scope==='song'||integer(a.scope,0,MAX_PATTERNS-1))&&Array.isArray(a.points)&&a.points.length>0&&a.points.length<=256,'Invalid automation')
         p.lanes??=[]
         let lane=p.lanes.find(l=>l.target===a.target&&l.scope===a.scope)
         if(!lane){lane=makeLane(p,a.target,a.scope);p.lanes.push(lane)}
@@ -86,7 +108,10 @@ export async function editProject(current,args) {
         lane.enabled=a.enabled??true
         break
       }
-      case 'set_play_mode': p.song=a.song;if(own(a,'pattern'))p.pattern=a.pattern;break
+      case 'set_play_mode': p.song=a.song;if(own(a,'pattern')){
+        check(integer(a.pattern,0,MAX_PATTERNS-1),'Invalid pattern')
+        selectPattern(p,a.pattern)
+      }break
       default: throw Error('Unsupported operation: '+a.op)
     }
   }

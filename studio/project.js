@@ -1,4 +1,5 @@
-import { targets, validateLanes } from './automation.js'
+import { byId, MAX_PATTERNS, validateClips, validateTimeline } from './timeline.js'
+import { validateLanes } from './automation.js'
 import { catalog, createGenome } from '../dsp/src/index.js'
 
 export const modules = new Map(catalog.map(m => [m.id, m]))
@@ -23,37 +24,24 @@ export const isSynth = t => Object.hasOwn(synths,t.type)
 export const uid = () => crypto.randomUUID()
 export const makeModule = type => ({ id: uid(), type, params: {...modules.get(type).preset} })
 export const emptyStep = () => ({on:false, velocity:96, probability:100, timing:0, ratchet:1, accent:false})
-export const patterns = ['A','B','C','D']
+export const blankPattern=t=>isSynth(t)?[]:Array.from({length:32},emptyStep)
+export function selectPattern(p,index) {
+  for(const t of p.tracks) {
+    while(t.patterns.length<=index)t.patterns.push(null)
+    t.patterns[index]??=blankPattern(t)
+  }
+  p.pattern=index
+}
 export function track(type, bars) {
   const extra=type==='morphogen-bz'?{genomes:[createGenome(73),createGenome(991)],parent:0,preview:false,child:null,seed:4218}:{}
   return {...makeModule(type), ...extra, name:instruments[type][0], mute:false, solo:false, gain:0, pan:0, fx:[],
-    clips:Array(bars).fill(0), patterns:patterns.map(() => synths[type]?[]:Array.from({length:32}, emptyStep))}
+    clips:Array(bars).fill(0), patterns:Array.from({length:4},() => synths[type]?[]:Array.from({length:32}, emptyStep))}
 }
 
 // An open clip can be edited while a different clip is playing in Song mode.
 export function editing(p,ui) {
-  const pattern=p.tracks[ui.row]?.clips[ui.slot]
-  return ui.view==='arranger' && ui.editor==='clip' && pattern>=0 ? {...p,pattern} : p
-}
-
-// Fork a linked clip only into an unused, empty bank on this track.
-export function unlinkClip(p,row,slot) {
-  const t=p.tracks[row],source=t.clips[slot]
-  if(source<0 || t.clips.filter(c=>c===source).length<2)return false
-  const specs=targets(p)
-  const lanes=(p.lanes||[]).filter(l=>specs.get(l.target).row===row)
-  const dest=t.patterns.findIndex((a,i)=>!t.clips.includes(i) &&
-    !lanes.some(l=>l.scope===i) && (isSynth(t)?!a.length:
-      a.every(s=>Object.entries(emptyStep()).every(([k,v])=>v===s[k]))))
-  const copies=lanes.filter(l=>l.scope===source)
-  if(dest<0 || (p.lanes?.length||0)+copies.length>128)return false
-  const notes=structuredClone(t.patterns[source])
-  if(isSynth(t))for(const n of notes)n.id=uid()
-  for(const l of copies)p.lanes.push({...structuredClone(l),id:uid(),scope:dest})
-  t.patterns[dest]=notes
-  t.clips[slot]=dest
-  if(!p.song)p.pattern=dest
-  return true
+  const c=ui.view==='arranger' && ui.editor==='clip' && byId(p.tracks[ui.row],ui.clip)
+  return c ? {...p,pattern:c.pattern,length:c.period} : p
 }
 
 export function demo() {
@@ -100,12 +88,13 @@ export function validate(p) {
       if (v.step) check(Number.isInteger(u.params[k]))
     }
   }
-  check(p.version===1 && [8,16,32].includes(p.division))
+  check([1,2].includes(p.version) && [8,16,32].includes(p.division))
   range(p.bpm,40,240); int(p.length,1,32); int(p.swing,0,60); range(p.master,-60,6)
-  flag(p.song); int(p.pattern,0,3)
+  flag(p.song); int(p.pattern,0,p.version===2?MAX_PATTERNS-1:3)
   check(Array.isArray(p.tracks)); int(p.tracks.length,1,16)
   const bars = p.tracks[0].clips.length
-  int(bars,1,64)
+  if(p.version===2)validateTimeline(p.arrangement,check,int)
+  else { check(p.arrangement===undefined); int(bars,1,64) }
   for(const t of p.tracks) {
     unit(t,'instrument')
     check(Object.hasOwn(instruments,t.type) && typeof t.name==='string' && t.name.trim() && t.name.length<=24)
@@ -116,9 +105,12 @@ export function validate(p) {
       if(f.type==='pulse-sc1') check(p.tracks.some(s=>s.id===f.source && s!==t))
       else check(f.source===undefined)
     }
-    check(Array.isArray(t.clips) && t.clips.length===bars)
-    for(const c of t.clips) int(c,-1,3)
-    check(Array.isArray(t.patterns) && t.patterns.length===4)
+    if(p.version===2)validateClips(p,t,ids,check,int)
+    else {
+      check(Array.isArray(t.clips) && t.clips.length===bars)
+      for(const c of t.clips) int(c,-1,3)
+      check(Array.isArray(t.patterns) && t.patterns.length===4)
+    }
     if(t.type!=='morphogen-bz') check(t.genomes===undefined)
     if(t.type==='morphogen-bz') {
       flag(t.preview); check(!t.preview || t.child)
@@ -132,6 +124,7 @@ export function validate(p) {
       }
     }
     for(const a of t.patterns) {
+      if(p.version===2 && a===null)continue
       if(isSynth(t)) {
         check(Array.isArray(a) && a.length<=256)
         const positions=new Set()

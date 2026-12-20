@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { demo, editing, unlinkClip, makeModule, track, validate } from './project.js'
+import { upgrade } from './timeline.js'
+import { unlinkClip } from './clips.js'
+import { demo, editing, makeModule, track, validate } from './project.js'
 import { Automation, makeLane, valueAt } from './automation.js'
 import { newNote, quantize } from './piano.js'
 import { Engine } from './engine.js'
@@ -27,14 +29,15 @@ test('Arranger embeds only the clicked track and edits its clip without changing
   const {p,t}=setup()
   p.song=true
   p.tracks.push(track('orbital-k01',3))
-  const ui={view:'arranger',row:0,slot:0,editor:'clip',lane:'velocity',scale:'all',octaves:{},step:0}
+  upgrade(p)
+  const ui={view:'arranger',row:0,at:0,clip:t.clips[0].id,selected:new Set(),grid:4,editor:'clip',lane:'velocity',scale:'all',octaves:{},step:0}
   const score=editing(p,ui)
   assert.equal(score.pattern,1)
   assert.equal(p.pattern,0)
   score.tracks[0].patterns[score.pattern][0].note=62
   assert.equal(t.patterns[1][0].note,62)
   assert.match(views.arranger(p,ui),/timeline[\s\S]*Piano roll[\s\S]*D4/)
-  ui.row=1
+  ui.row=1;ui.clip=p.tracks[1].clips[0].id
   const html=views.arranger(p,ui)
   assert.match(html,/timeline[\s\S]*Drum sequencer/)
   assert.equal((html.match(/data-step=/g)||[]).length,2)
@@ -50,16 +53,19 @@ test('Unlink copies notes and track curves once and never overwrites a nonempty 
   t.patterns[0].push(newNote(0,49))
   lane(t.id+'/cutoff',1,200,1200)
   lane('master/gain',1,-3,0)
-  assert.ok(unlinkClip(p,0,1))
-  assert.deepEqual(t.clips,[1,2,1])
+  upgrade(p)
+  unlinkClip(p,t,t.clips[1])
+  assert.deepEqual(t.clips.map(c=>c.pattern),[1,4,1])
   assert.equal(p.pattern,0)
-  assert.notEqual(t.patterns[1][0].id,t.patterns[2][0].id)
+  assert.notEqual(t.patterns[1][0].id,t.patterns[4][0].id)
   assert.equal(p.lanes.length,3)
-  assert.equal(p.lanes[2].scope,2)
+  assert.equal(p.lanes[2].scope,4)
   p.lanes[2].points[0].value=300
   assert.equal(p.lanes[0].points[0].value,200)
   t.patterns[3].push(newNote(0,62))
-  assert.equal(unlinkClip(p,0,0),false)
+  unlinkClip(p,t,t.clips[0])
+  assert.equal(t.clips[0].pattern,5)
+  assert.equal(t.patterns[3][0].note,62)
   validate(p)
 })
 

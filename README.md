@@ -1,6 +1,6 @@
 # MuzikMaker
 
-MuzikMaker est un studio de musique pour navigateur sur PC, conçu pour la souris et le clavier. L’interface conserve une largeur de 800 px et défile horizontalement dans les fenêtres plus étroites. Aucune version mobile n’est prévue.
+MuzikMaker est un studio de musique pour navigateur sur PC, conçu pour la souris et le clavier. L’interface mesure 800 px par défaut. Le bouton ⛶ de l’arrangeur permet de l’élargir à la fenêtre. Aucune version mobile n’est prévue.
 
 Cette première version reprend le séquenceur Penpot et les sources de MuzikMaker DSP v0.1. Elle fonctionne localement, sans compte ni dépendance npm.
 
@@ -13,13 +13,25 @@ Utiliser Node.js 22 ou plus récent. Depuis la racine du dépôt, lancer `npm ru
 - Appuyer sur Espace pour jouer ou suspendre la boucle. Échap arrête et rembobine. Le tempo est modifiable en haut.
 - Cliquer sur un pas pour basculer son état. Utiliser Maj + clic ou le clic droit pour l'inspecter sans le modifier. Les valeurs de décalage sont en millisecondes. Ratchet répète la frappe dans le pas.
 - Cliquer sur le nom d'une piste ou utiliser les touches 1 à 9 pour jouer. Le bouton rouge enregistre ces frappes dans le pattern courant, au pas le plus proche. Cliquer à nouveau pour désarmer.
-- Choisir A, B, C ou D pour changer de pattern. Copy to remplace le pattern de destination. Clear efface le pattern sélectionné sur toutes les pistes. Les pas masqués en raccourcissant la boucle sont conservés.
+- Dans **Sequencer**, choisir un pattern dans la liste ou utiliser **+ New**. **Copy to** remplace le pattern de destination sur toutes les pistes, y compris les clips qui l’utilisent. **Clear all** vide le pattern sélectionné sur toutes les pistes. Raccourcir la boucle conserve les pas masqués.
 - Dans Rack, cliquer sur l’écran d’un instrument, TRIG ou TAP pour le jouer. Le voyant coupe ou réactive la piste. Faire glisser les potentiomètres verticalement, maintenir Maj pour affiner et double-cliquer pour rétablir la valeur par défaut. Sur Chroma, les points colorés règlent le gain et les cases du bas la fréquence.
 - Faire un clic droit sur une façade ou utiliser ⋮ pour renommer, ajouter un effet, changer l’ordre ou accéder aux paramètres secondaires. Cliquer sur le titre d’un effet pour le replier. Pulse SC-1 utilise le signal sec de la piste source, avant mute et volume. Supprimer la source retire les effets qui en dépendent.
-- Dans **Arranger**, cliquer sur une boucle pour ouvrir son éditeur sous la timeline. Une piste de percussion ouvre le séquenceur de batterie et une piste de synthé ouvre le piano roll. Cliquer sur une autre boucle pour changer de cible ou sur **Close** pour replier l’éditeur. En mode **Song ↻**, la lecture du morceau continue indépendamment de la sélection.
-- Une case vide reçoit le pattern courant. A à D réaffectent la case, **Clear** la retire. Les cases de même lettre sur une piste partagent leurs modifications. **Unlink** copie la boucle et ses automations de piste dans une banque vide et inutilisée. Les courbes du morceau et du master restent en place.
 - Dans **Rack**, faire glisser le titre ou la poignée à six points d’un effet. Dans **Routing**, faire glisser son bouton. Le trait vert indique la nouvelle position dans la chaîne de la piste. Échap ou un lâcher hors de la chaîne annule le geste. Au clavier, sélectionner le titre ou le bouton avec Tab puis utiliser Alt + flèches. Le déplacement conserve réglages, bypass, sidechain et automations. Ctrl + Z rétablit l’ordre précédent.
 - Mixer règle gain, panoramique et master. M coupe une piste et S l'isole. Routing montre le trajet du signal. Le master passe par un limiteur à −1 dB.
+
+## Arrangeur
+
+Ouvrir **Arranger** active la lecture du morceau. Chaque clip joue un pattern de sa piste. Les anciens projets s’ouvrent avec leurs positions, leurs silences et leurs liaisons. Les anciens patterns A, B, C et D portent les numéros 01 à 04.
+
+- Double-cliquer dans une zone libre pour créer une boucle ou dessiner sa longueur en glissant. **+ Clip** crée une boucle indépendante et **+ Pattern** place une source existante. Si l’emplacement est occupé, ces deux boutons utilisent l’espace libre suivant.
+- Cliquer sur un clip pour ouvrir dessous le piano roll ou le séquenceur de batterie. **↗** signale une source partagée. **Unlink** rend le clip indépendant avec ses automations de piste. Le bouton rouge enregistre les frappes et les notes dans les clips qui passent sous la tête de lecture.
+- Glisser un clip pour le déplacer. Le bord gauche recadre le début, le bord droit raccourcit ou répète la phrase. **Snap** règle la grille et Alt permet de descendre au pas. Un aperçu rouge signale une destination occupée ou incompatible. Échap annule le geste.
+- L’inspecteur permet de renommer le clip et de régler son premier pas (**Start**, à partir de 1), sa longueur totale (**Steps**), la durée du motif répété (**Cycle**, jusqu’à 32 pas), la vélocité et la transposition des synthés.
+- Maj + clic ajoute ou retire un clip de la sélection. Maj + glisser sélectionne les clips de plusieurs pistes. Ctrl + glisser crée des copies indépendantes. Les flèches gauche et droite décalent la sélection d’une unité de grille.
+- Ctrl + D duplique vers le prochain espace libre. Ctrl + C copie, Ctrl + X coupe et Ctrl + V colle à l’emplacement choisi par un clic dans une zone vide. Suppr retire les clips de la timeline et conserve les sources.
+- Cliquer sur la règle pour placer la tête de lecture. Ctrl + E coupe le clip sélectionné à cet endroit. Glisser sur la règle pour boucler une plage ou utiliser Ctrl + L pour boucler la sélection. **Loop** active ou désactive la boucle.
+- Ctrl + molette zoome sous le pointeur. **Fit** cadre le morceau. Glisser dans la mini-carte pour naviguer, **Follow** suit la lecture. **+ Section** pose un repère nommé à la tête de lecture. Cliquer sur le repère pour y revenir ou faire un clic droit pour le renommer. Un nom vide le supprime.
+- Le morceau s’allonge au placement de nouveaux clips. **+ 4 bars** ajoute quatre mesures et **Trim end** retire les mesures vides de fin en préservant les repères et les courbes.
 
 ## Synthétiseurs et piano roll
 
@@ -32,13 +44,13 @@ Dans Rack ou Sequencer, utiliser **+ Instrument**. Pulse B-1 et ELEV A-3 sont mo
 - **Expression** règle la fraction du volume initial à atteindre en fin de note.
 - **Automation** ouvre les courbes du pattern. Le séquenceur de batterie propose le même onglet pour la piste sélectionnée.
 
-Le tempo, la subdivision, la longueur et les banques A à D sont communs aux percussions et aux synthés. **Clear track** vide uniquement la piste active. **Clear all** et **Copy to** concernent toutes les pistes du pattern. Chaque piste mélodique accepte 256 notes par pattern.
+Le tempo et la subdivision sont communs aux percussions et aux synthés. Dans le séquenceur, le numéro du pattern et sa longueur s’appliquent à toutes les pistes. Dans l’arrangeur, chaque clip possède sa propre longueur et son propre cycle. **Clear track** vide uniquement la piste active. **Clear all** et **Copy to** concernent toutes les pistes du pattern. Chaque piste mélodique accepte 256 notes par pattern.
 
 ### Automations
 
 **+ Parameter** ajoute une ligne pour un réglage d’instrument ou d’effet, le gain, le panoramique ou le gain du master. Le tempo du délai reste synchronisé au transport. Cliquer pour créer un point, le déplacer à la souris ou le supprimer au clic droit. **Draw curve** trace à main levée. Chaque point règle le segment qui le suit, avec interpolation linéaire, exponentielle, Bézier à tension réglable ou en escalier. Les paramètres discrets restent en escalier. Les valeurs sont exprimées dans les unités du moteur, de 0 à 1 pour un réglage normalisé. Min et Max bornent aussi les points existants. Read désactive ou réactive la lecture de la courbe.
 
-Dans **Arranger → Automations**, choisir la piste puis utiliser **Song ↻** pour entendre les courbes du morceau. La vue peut couvrir une colonne, quatre colonnes ou la totalité du morceau. Cliquer sur le numéro d’une colonne pour centrer la plage. Une courbe de morceau active est prioritaire pour sa cible. Les autres réglages suivent les patterns de chaque piste. Les automations du master en mode Song se règlent au niveau du morceau uniquement.
+Dans **Arranger → Automations**, choisir la piste puis utiliser **Song ↻** pour entendre les courbes du morceau. La vue peut couvrir une mesure, quatre mesures ou la totalité du morceau. Cliquer sur la règle pour choisir la plage visible. Une courbe de morceau active est prioritaire pour sa cible. Les autres réglages suivent les patterns de chaque piste. Les automations du master en mode Song se règlent au niveau du morceau uniquement.
 
 Les projets acceptent 128 lignes et 256 points par ligne. Le JSON enregistre les courbes, les états Read et les paramètres des notes. Les modèles sonores de base sont conservés. Une courbe repliée reste audible.
 
@@ -56,7 +68,7 @@ Ouvrir [le projet de démonstration](examples/Morphogen-BZ.json) avec **Open** p
 
 Le studio conserve le dernier projet dans le stockage local du navigateur pour cette adresse. Save as télécharge le JSON et Open le recharge. Ctrl ou Cmd + Z annule et Maj + Ctrl ou Cmd + Z rétablit. L'historique reste en mémoire pendant la session.
 
-Export WAV produit une passe du mode actif en PCM stéréo 16 bits à 48 kHz, limitée à cinq minutes. Le rendu commence à froid et s'arrête à la longueur musicale exacte, sans prolonger les queues d'effets.
+Export WAV produit une passe du mode actif en PCM stéréo 16 bits à 48 kHz, limitée à cinq minutes. En mode Song, la boucle de travail est ignorée et le morceau entier est exporté. Le rendu commence à froid et s'arrête à la longueur musicale exacte, sans prolonger les queues d'effets.
 
 ## Développement
 
@@ -69,7 +81,7 @@ Export WAV produit une passe du mode actif en PCM stéréo 16 bits à 48 kHz, li
 - `studio/panels/` contient les façades vectorielles Penpot. Les attributs `data-layer` associent les calques aux commandes de `studio/panels.js` et aux tracés de `studio/displays.js`. Les polices et leurs licences sont dans `fonts/`.
 - `dsp/` reprend les sources, exemples de code, tests et [notes de MuzikMaker DSP v0.1](dsp/README.md). Les fichiers générés de l'archive et son manifeste npm ne sont pas inclus. Le clap CL-4 accepte désormais une à huit impulsions. Les projets antérieurs conservent les quatre impulsions d’origine.
 
-L'interface expose les six percussions, cinq synthés et dix effets en série, avec 16 pistes, huit effets par piste, 32 pas par pattern et 64 colonnes au maximum. Ces limites de projet ne garantissent pas la lecture en temps réel sur toute machine. Le prototype ParallelFX reste dans les sources DSP. Son interface, les clips audio, Warp et les fonctions Fluid avancées restent à développer. Le MCP v0.1 est disponible après appairage.
+L'interface expose les six percussions, cinq synthés et dix effets en série, avec 16 pistes, huit effets par piste, 1 024 patterns par piste, 32 pas par cycle et 32 768 pas par morceau au maximum. Ces limites de projet ne garantissent pas la lecture en temps réel sur toute machine. Le prototype ParallelFX reste dans les sources DSP. Son interface, les clips audio, Warp et les fonctions Fluid avancées restent à développer. Le MCP v0.1 est disponible après appairage.
 
 ## MCP (pilotage IA)
 

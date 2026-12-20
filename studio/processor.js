@@ -8,6 +8,7 @@ class Studio extends AudioWorkletProcessor {
     this.awake = false
     this.port.onmessage = ({data}) => {
       if(data.project) this.engine.update(data.project)
+      if(data.seek!==undefined)this.engine.seek(data.seek)
       if(data.play !== undefined) this.playing = data.play
       if(data.reset) {
         this.engine.reset()
@@ -45,7 +46,7 @@ class Studio extends AudioWorkletProcessor {
         }
         row.peak = 0
       }
-      this.port.postMessage({position:e.frame/e.duration,levels,effects,master:e.peak})
+      this.port.postMessage({position:e.position,elapsed:e.frame/e.duration,levels,effects,master:e.peak})
       if(this.playing || e.peak>0.00001) this.lastSound=currentFrame
       else if(currentFrame-this.lastSound>sampleRate*8) this.awake=false
       e.peak = 0

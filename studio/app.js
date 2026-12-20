@@ -1,6 +1,8 @@
 import { connectMCP } from './mcp-client.js'
 import { editProject as remoteEdit, projectInfo, catalogInfo } from './mcp-commands.js'
-import { editing, unlinkClip, demo, validate, instruments, isSynth, synths, track, patterns, modules, makeModule, emptyStep, uid } from './project.js'
+import { bindTimeline } from './arrange-controls.js'
+import { byId, endOf, localStep, MAX_PATTERNS, patternCount, patternName, upgrade } from './timeline.js'
+import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid } from './project.js'
 import { views, format } from './views.js'
 import { keys, root, newNote, putNote, editRoll, quantize } from './piano.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
@@ -14,15 +16,25 @@ const $ = s=>document.querySelector(s)
 const main = $('main'), dialog = $('dialog')
 const key = 'muzikmaker.v1'
 const audio = new Audio()
-let p = demo(), playing=false, armed=false, position=0, timer
-const ui = {view:'sequencer',row:1,step:12,slot:0,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
+let p = upgrade(demo()), playing=false, armed=false, position=0, elapsed=0, timer
+p.arrangement.sections=['Intro','Groove','Break','Drop'].map((name,i)=>({name,start:i*p.division}))
+const ui = {view:'sequencer',row:1,step:12,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
 const editProject=()=>editing(p,ui)
 const undo=[], redo=[]
+let pendingSeek
+const timeline=bindTimeline(main,ui,()=>p,commit,notify,at=>{
+  if(!p.song){p.song=true;armed=false;$('#record').setAttribute('aria-pressed',false)}
+  position=elapsed=at
+  commit(false)
+  if(playing)audio.send({seek:at})
+  else pendingSeek=at
+  showPosition()
+},()=>position)
 const cancelEffectDrag=bindEffectOrder(main,()=>p,commit)
 let last, badSave=false
 try {
   const saved = localStorage.getItem(key)
-  if(saved) p=validate(JSON.parse(saved))
+  if(saved) p=upgrade(validate(JSON.parse(saved)))
 } catch { badSave=true }
 for(const t of p.tracks) for(const fx of t.fx) {
   if(['ferrum','dither-bx8'].includes(fx.type)) ui.open.add(fx.id)
@@ -37,6 +49,8 @@ function notify(message) {
 }
 
 function commit(redraw=true,remember=true) {
+  if(!p.song)pendingSeek=undefined
+  else if(pendingSeek>=p.arrangement.length)position=elapsed=pendingSeek=0
   const next=JSON.stringify(p)
   if(next!==last) {
     if(remember) {
@@ -69,6 +83,12 @@ function history(from,to) {
 function navigate(view) {
   stopChord()
   ui.view=view
+  if(view==='arranger'&&!p.song) {
+    armed=false
+    $('#record').setAttribute('aria-pressed',false)
+    p.song=true
+    commit(false,false)
+  }
   render()
   window.scrollTo(0,0)
 }
@@ -76,8 +96,9 @@ function navigate(view) {
 function render() {
   cancelEffectDrag()
   ui.row=Math.min(p.tracks.length-1,ui.row)
-  ui.step=Math.min(p.length-1,ui.step)
-  ui.slot=Math.min(p.tracks[0].clips.length-1,ui.slot)
+  timeline.beforeRender()
+  $('#studio').classList.toggle('expanded',ui.view==='arranger'&&ui.wide)
+  ui.step=Math.min(editProject().length-1,ui.step)
   $('#bpm').value=p.bpm.toFixed(1)
   $('#undo').disabled=!undo.length
   $('#redo').disabled=!redo.length
@@ -89,6 +110,7 @@ function render() {
   main.querySelectorAll('.scroll').forEach((el,i)=>{
     if(scrolls[i]) [el.scrollLeft,el.scrollTop]=scrolls[i]
   })
+  timeline.mount()
   for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
   if(ui.view==='rack') mountRack(main,p).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
@@ -99,16 +121,21 @@ function showPosition() {
   const beat = p.division/4, index=Math.floor(position)
   const bar=String(Math.floor(index/(4*beat))+1).padStart(2,'0')
   $('#clock').value=bar+'.'+(Math.floor(index/beat)%4+1)+'.'+(index%beat+1)
-  const clipPlaying=!p.song||p.tracks[ui.row].clips[Math.floor(index/p.length)%p.tracks[0].clips.length]===editProject().pattern
-  for(const box of main.querySelectorAll('.automation'))lanePosition(box,p,position,playing && (box.dataset.scope==='song'?p.song:clipPlaying))
+  const score=editProject()
+  const active=p.song&&p.tracks[ui.row].clips.find(c=>c.start<=index&&endOf(c)>index)
+  const clipPlaying=!p.song||active?.pattern===score.pattern
+  const local=active?localStep(active,position):position%score.length
+  if(ui.view==='arranger')timeline.cursor(p.song?position:ui.at,playing&&p.song)
+  for(const box of main.querySelectorAll('.automation')) {
+    const song=box.dataset.scope==='song'
+    lanePosition(box,score,song?position:local,playing&&(song?p.song:clipPlaying))
+  }
   const cursor=$('#cursor')
   if(cursor) {
     cursor.hidden=!playing||!clipPlaying
-    cursor.style.left=(position%p.length)*100/p.length+'%'
+    cursor.style.left=local*100/score.length+'%'
   }
-  const col='[data-col="'+index%p.length+'"]'
-  const slot='[data-slot="'+Math.floor(index/p.length)%p.tracks[0].clips.length+'"]'
-  const selector=[clipPlaying&&col,p.song&&slot].filter(Boolean).join(',')
+  const selector=clipPlaying?'[data-col="'+Math.floor(local)+'"]':''
   if(playing && highlighted===selector)return
   main.querySelectorAll('.playing').forEach(el=>el.classList.remove('playing'))
   if(playing && selector)main.querySelectorAll(selector).forEach(el=>el.classList.add('playing'))
@@ -117,7 +144,9 @@ function showPosition() {
 
 function meter(data) {
   if(ui.view==='rack') meterRack(main,data)
-  if(playing) { position=data.position; showPosition() }
+  if(playing) { position=data.position; elapsed=data.elapsed; showPosition() }
+  if(ui.view==='arranger')for(const el of main.querySelectorAll('[data-level]'))
+    el.style.transform='scaleX('+Math.min(1,data.levels[el.dataset.level]||0)+')'
   if(ui.view==='mixer') {
     for(const el of main.querySelectorAll('meter')) {
       el.value=Math.max(el.value*.86,el.id==='m-master'?data.master:data.levels[el.id.slice(2)]||0)
@@ -136,11 +165,13 @@ async function activate() {
 function transport(play,reset=false) {
   playing=play
   if(reset) {
-    releaseKeys(); position=0; armed=false
+    releaseKeys(); position=elapsed=0; pendingSeek=undefined; armed=false
+    main.querySelectorAll('[data-level]').forEach(el=>el.style.transform='scaleX(0)')
     meterRack(main,{levels:{}})
     main.querySelectorAll('meter').forEach(el=>el.value=0)
   }
-  audio.send({play,reset})
+  audio.send({play,reset,seek:play?pendingSeek:undefined})
+  if(play)pendingSeek=undefined
   $('#play').classList.toggle('running',play)
   $('#play').setAttribute('aria-label',play?'Pause':'Play')
   $('#record').setAttribute('aria-pressed',armed)
@@ -158,13 +189,20 @@ function lightKeys() {
     el.classList.toggle('held',[...held.values()].some(v=>v.track===t.id && v.note===+el.dataset.pitch))
   })
 }
+function recordTarget(t) {
+  if(!p.song)return {start:Math.round(position)%p.length,pattern:p.pattern,period:p.length,elapsed}
+  const c=t.clips.find(c=>c.start<=position&&position<endOf(c))
+  if(!c){notify('Create a clip here before recording');return}
+  const at=Math.min(endOf(c)-1,Math.round(position))
+  return {start:localStep(c,at),pattern:c.pattern,period:c.period,elapsed}
+}
 async function press(t,note,key,record=true) {
   if(held.has(key))return
   const voice={track:t.id,note,id:uid()}
   held.set(key,voice)
   lightKeys()
   if(record && armed && playing) {
-    voice.record={position,pattern:p.pattern}
+    voice.record=recordTarget(t)
   }
   if(!await activate()) {held.delete(key);lightKeys();return}
   if(held.get(key)!==voice)return
@@ -177,9 +215,9 @@ function release(key) {
   audio.send({live:{track:voice.track,event:{type:'noteOff',id:voice.id}}})
   lightKeys()
   const t=p.tracks.find(t=>t.id===voice.track)
-  if(t && voice.record) {
-    const start=Math.round(voice.record.position)%p.length
-    const length=Math.max(1,Math.min(p.length,Math.round(position-voice.record.position)))
+  if(voice.record && t?.patterns[voice.record.pattern]) {
+    const {start,period}=voice.record
+    const length=Math.max(1,Math.min(period,Math.round(elapsed-voice.record.elapsed)))
     const note=newNote(start,voice.note,length)
     if(!putNote(t.patterns[voice.record.pattern],note))return notify('Maximum 256 notes')
     ui.note=note.id
@@ -212,9 +250,11 @@ async function tap(r) {
   if(!await activate())return
   audio.send({tap:t.id})
   if(armed && playing) {
-    ui.row=r
-    ui.step=Math.round(position)%p.length
-    t.patterns[p.pattern][ui.step].on=true
+    const target=recordTarget(t)
+    if(!target)return
+    if(ui.view!=='arranger')ui.row=r
+    if(ui.row===r)ui.step=target.start
+    t.patterns[target.pattern][target.start].on=true
     commit()
   }
   main.querySelector('[data-row="'+r+'"] [data-act=tap]')?.animate([{background:instruments[t.type][1],color:'#121617'},{}],180)
@@ -225,11 +265,19 @@ $('#stop').onclick=()=>transport(false,true)
 $('#record').onclick=async()=>{
   if(!armed && !await activate()) return
   armed=!armed
-  if(armed) {
-    p.pattern=editProject().pattern
+  if(armed&&ui.view==='arranger'&&p.song) {
+    const c=byId(p.tracks[ui.row],ui.clip)
+    if(!playing&&c&&(position<c.start||position>=endOf(c))) {
+      if(c.start>=p.arrangement.loop.end)p.arrangement.loop.enabled=false
+      position=elapsed=pendingSeek=c.start
+      commit()
+    }
+    notify('Recording into clips under the playhead · Play keys or tap drums')
+  }else if(armed) {
+    selectPattern(p,editProject().pattern)
     p.song=false
     commit()
-    notify('Recording pattern '+patterns[p.pattern]+' · Play keys or tap drums')
+    notify('Recording pattern '+patternName(p.pattern)+' · Play keys or tap drums')
   }
   transport(armed||playing)
 }
@@ -291,6 +339,7 @@ main.oncontextmenu=e=>{
 }
 main.onpointerdown=e=>{
   if(e.button!==0||e.target.closest('[data-fx]'))return
+  if(ui.view==='arranger'&&timeline.pointer(e))return
   if(e.target.closest('.plot'))return drawLane(e,p,ui,commit,notify)
   const r=rowIndex(e.target),t=p.tracks[r]
   if(!t || !isSynth(t))return
@@ -314,11 +363,12 @@ main.onclick=e=>{
   const el=e.target.closest('button')
   if(!el) return
   if(el.dataset.autoAct) {
-    laneAction(el,p,ui,choose,notify)
+    laneAction(el,p,ui,choose,notify,editProject().length)
     commit();return
   }
-  const {act,step,pattern,assign,clip}=el.dataset
+  const {act,step}=el.dataset
   const r=rowIndex(el), index=fxIndex(el)
+  if(ui.view==='arranger'&&timeline.click(el,r))return
   const t=p.tracks[r], fx=t?.fx[index]
   const list=fx?t.fx:p.tracks, i=fx?index:r
   const listNotes=t?.patterns[editProject().pattern]
@@ -326,22 +376,6 @@ main.onclick=e=>{
   const s=listNotes?.[ui.step]
   if(el.hasAttribute('data-pitch'))return
   if(step!==undefined) return selectStep(el,!e.shiftKey)
-  if(pattern!==undefined) {p.pattern=Number(pattern); p.song=false}
-  if(clip!==undefined||assign!==undefined||act==='edit') {
-    if(clip!==undefined){ui.slot=+clip;ui.row=r}
-    if(assign!==undefined)t.clips[ui.slot]=+assign
-    else if(t.clips[ui.slot]<0)t.clips[ui.slot]=p.pattern
-    const c=t.clips[ui.slot]
-    ui.editor=c<0?null:'clip'
-    if(!p.song && c>=0)p.pattern=c
-    ui.note=null;ui.lane='velocity';ui.drumAuto=false
-    commit()
-    main.querySelector('.clip.focus')?.scrollIntoView({block:'nearest',inline:'nearest'})
-    const dock=main.querySelector('.dock')
-    if(dock && dock.getBoundingClientRect().bottom>innerHeight)
-      main.querySelector('.arrangement').scrollIntoView({block:'start'})
-    return
-  }
   switch(act) {
     case 'piano': ui.row=r; return navigate('sequencer')
     case 'drums': ui.row=p.tracks.findIndex(t=>!isSynth(t)); break
@@ -350,8 +384,8 @@ main.onclick=e=>{
     case 'delete': listNotes.splice(listNotes.indexOf(selected),1);break
     case 'duplicate': {
       let start=selected.start+selected.duration
-      while(start<p.length && listNotes.some(s=>s.start===start && s.note===selected.note))start++
-      if(start>p.length-1/64)return notify('No space after this note')
+      while(start<editProject().length && listNotes.some(s=>s.start===start && s.note===selected.note))start++
+      if(start>editProject().length-1/64)return notify('No space after this note')
       const copy={...selected,id:uid(),start}
       if(!putNote(listNotes,copy))return notify('Maximum 256 notes')
       ui.note=copy.id;break
@@ -360,17 +394,7 @@ main.onclick=e=>{
     case 'noteSlide': selected.slide=!selected.slide;selected.glide??=.5;ui.lane='pitch';break
     case 'noteAccent': selected.accent=!selected.accent;break
     case 'clearRow': t.patterns[editProject().pattern]=isSynth(t)?[]:Array.from({length:32},emptyStep);break
-    case 'unlink':
-      if(!unlinkClip(p,ui.row,ui.slot))return notify('Unlink needs an unused empty pattern and space for its automation')
-      ui.note=null;break
-    case 'closeEditor': ui.editor=null;break
-    case 'automation': ui.editor=ui.editor==='automation'?null:'automation';break
     case 'drumLane': ui.drumAuto=el.dataset.show!=='steps';break
-    case 'slot':
-      ui.slot=+el.dataset.slot
-      if(ui.editor==='clip' && t.clips[ui.slot]<0)ui.editor=null
-      else if(ui.editor==='clip' && !p.song)p.pattern=t.clips[ui.slot]
-      break
     case 'lane': ui.lane=el.dataset.laneView;break
     case 'chord': {
       const wasPlaying=ui.chord===t.id
@@ -422,12 +446,15 @@ main.onclick=e=>{
     case 'mute': case 'solo': t[act]=!t[act]; break
     case 'toggle': s.on=!s.on; break
     case 'accent': s.accent=!s.accent; s.on=true; break
-    case 'mode': p.pattern=editProject().pattern;p.song=!p.song; if(p.song) {armed=false;transport(playing)} break
+    case 'newPattern':
+      if(patternCount(p)>=MAX_PATTERNS)return notify('Maximum 1,024 patterns')
+      selectPattern(p,patternCount(p));p.song=false;ui.note=null;break
+    case 'mode': selectPattern(p,editProject().pattern);p.song=!p.song; if(p.song) {armed=false;transport(playing)} break
     case 'clear':
       for(const row of p.tracks)row.patterns[p.pattern]=isSynth(row)?[]:Array.from({length:32},emptyStep)
       if(p.lanes)p.lanes=p.lanes.filter(l=>l.scope!==p.pattern)
       break
-    case 'copy': return choose('Copy pattern to',patterns.map((a,i)=>[i,'Pattern '+a]).filter(([i])=>i!==p.pattern),i=>{
+    case 'copy': return choose('Copy pattern to',Array.from({length:patternCount(p)},(_,i)=>[i,'Pattern '+patternName(i)]).filter(([i])=>i!==p.pattern),i=>{
       if(p.lanes) {
         const keep=p.lanes.filter(l=>l.scope!==i)
         const copies=p.lanes.filter(l=>l.scope===p.pattern).map(l=>({...structuredClone(l),scope:i,id:uid()}))
@@ -435,6 +462,7 @@ main.onclick=e=>{
         p.lanes=keep.concat(copies)
       }
       for(const row of p.tracks) {
+        while(row.patterns.length<=i)row.patterns.push(null)
         row.patterns[i]=structuredClone(row.patterns[p.pattern])
         if(isSynth(row))for(const n of row.patterns[i])n.id=uid()
       }
@@ -443,7 +471,9 @@ main.onclick=e=>{
     case 'add':
       if(p.tracks.length>=16) return notify('Maximum 16 tracks')
       return choose('Add instrument',Object.keys(instruments).map(id=>[id,(synths[id]?'Synth':'Drum')+' / '+modules.get(id).name]),id=>{
-        p.tracks.push(track(id,p.tracks[0].clips.length))
+        p.tracks.push(track(id,0))
+        selectPattern(p,p.pattern)
+        ui.selected.clear();ui.clip=null;ui.editor=null
         ui.row=p.tracks.length-1
         requestAnimationFrame(()=>main.querySelector('[data-row="'+ui.row+'"]')?.scrollIntoView({block:'nearest'}))
       })
@@ -475,13 +505,6 @@ main.onclick=e=>{
       ui.row=p.tracks.indexOf(current)
       break
     }
-    case 'bar':
-      if(t.clips.length>=64) return notify('Maximum 64 slots')
-      for(const row of p.tracks)row.clips.push(-1)
-      ui.slot=t.clips.length-1
-      requestAnimationFrame(()=>$('.scroll').scrollLeft=$('.scroll').scrollWidth)
-      break
-    case 'shorten': if(t.clips.length>1)for(const row of p.tracks)row.clips.pop(); break
     case 'rack': ui.row=r; if(fx)ui.open.add(fx.id); navigate('rack')
       return main.querySelector('[data-row="'+r+'"]'+(fx?' [data-fx="'+index+'"]':'')).scrollIntoView({block:'center'})
     case 'mix': return navigate('mixer')
@@ -542,6 +565,8 @@ main.onchange=e=>{
   const el=e.target, {prop,note,param,source}=el.dataset
   const val=Math.max(Number(el.min||0),Math.min(Number(el.max||Infinity),Math.round(Number(el.value))))
   const t=p.tracks[rowIndex(el)]
+  if(el.dataset.arrField){timeline.change(el);return}
+  if(prop==='pattern'){selectPattern(p,val);p.song=false;ui.note=null;commit();return}
   if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
   if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
   if(el.hasAttribute('data-pad')) {
@@ -577,9 +602,13 @@ main.onchange=e=>{
   commit(prop==='length'||prop==='division')
 }
 document.addEventListener('keydown',e=>{
-  if(dialog.open||document.querySelector('#mcp-pair').open||e.repeat)return
+  if(dialog.open||$('#mcp-pair').open||e.repeat)return
+  if(e.target.matches('input:not([type=range]),select')) {
+    if(e.key==='Enter'||e.key==='Escape')e.target.blur()
+    return
+  }
+  if(ui.view==='arranger'&&timeline.keydown(e)){e.preventDefault();return}
   if(e.key==='Escape'){transport(false,true);return}
-  if(e.target.type==='number'||e.target.tagName==='SELECT')return
   if(e.ctrlKey||e.metaKey) {
     if(e.key.toLowerCase()==='z') {e.preventDefault(); (e.shiftKey?$('#redo'):$('#undo')).click()}
     return
@@ -609,10 +638,13 @@ $('#file').onchange=async e=>{
   const file=e.target.files[0]
   if(!file) return
   try {
-    if(file.size>10000000) throw Error()
+    if(file.size>64000000) throw Error()
     const next=validate(JSON.parse(await file.text()))
     transport(false,true)
-    p=next; ui.editor=null;ui.note=null;commit()
+    p=upgrade(next)
+    if(ui.view==='arranger')p.song=true
+    ui.selected.clear();ui.at=0;ui.editor=null;ui.note=null;ui.barWidth=undefined
+    commit()
   } catch { notify('Unable to open this project · Check the JSON file') }
   e.target.value=''
 }

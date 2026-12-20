@@ -1,3 +1,4 @@
+import { compileSong, endOf, localStep, songLength, songTime } from './timeline.js'
 import { Automation } from './automation.js'
 import { isSynth } from './project.js'
 import { createModule } from '../dsp/src/index.js'
@@ -19,16 +20,22 @@ export class Engine {
   }
 
   update(p) {
+    const previousTime=this.project?this.position:0
+    const song=compileSong(p)
     this.project = p
-    this.automation = new Automation(p)
+    this.automation = new Automation(p,song)
     const frames = this.rate*240/p.bpm/p.division
     if (this.duration !== frames) this.frame = this.frame/(this.duration || frames)*frames
     this.duration = frames
-    this.steps = p.length * (p.song ? p.tracks[0].clips.length : 1)
+    this.steps = p.song?songLength(p):p.length
+    if(Math.abs(this.position-previousTime)>1e-6) {
+      this.frame=previousTime%this.steps*frames
+      this.origin=0
+    }
     const solo = p.tracks.some(t=>t.solo)
     const previous = this.tracks
     this.tracks = new Map()
-    for(const t of p.tracks) {
+    for(const [r,t] of p.tracks.entries()) {
       const oldRow=previous.get(t.id)
       const row = oldRow?.track.type===t.type ? oldRow : {
         pending:[],
@@ -48,15 +55,19 @@ export class Engine {
       }
       row.units = units
       row.track = t
+      row.timeline=song?.[r]
       if(isSynth(t)) {
         row.score=t.patterns.map(notes=>{
+          if(!notes)return null
           const steps=Array.from({length:32},()=>[])
           for(const note of notes) steps[Math.floor(note.start)].push(note)
           return steps
         })
         // Release deleted notes, even when a pattern is cleared mid-playback.
         for(const held of row.pending) {
-          if(!row.score[held.pattern]?.[held.start].some(n=>n.id===held.source) || (!p.song && held.pattern!==p.pattern))
+          const active=row.timeline?.[Math.floor(this.position)]
+          if(!row.score[held.pattern]?.[held.start].some(n=>n.id===held.source) ||
+            held.pattern!==(p.song?active?.pattern:p.pattern) || held.clip!==active?.id)
             held.end=0
         }
       }
@@ -73,7 +84,19 @@ export class Engine {
     this.volume ??= this.master
   }
 
+  get position() {
+    const step=this.frame/this.duration
+    return this.project.song?songTime(this.project,step):step%this.steps
+  }
+
+  seek(step) {
+    this.reset()
+    this.frame=step*this.duration
+    this.origin=step
+  }
+
   reset() {
+    this.origin=0
     this.frame = this.peak = 0
     this.limiter.reset()
     for(const row of this.tracks.values()) {
@@ -91,40 +114,52 @@ export class Engine {
     if(row?.score)row.events.push({...event,offset:0})
   }
 
-  scheduleNotes(row,index,pattern,n) {
+  scheduleNotes(row,index,pattern,n,clip,remaining,chase=false) {
     const p=this.project
     // Interpolate substeps between the two swung grid boundaries.
     const warp=step=>{
       const whole=Math.floor(step),fraction=step-whole
-      const a=whole%p.length%2, b=(whole+1)%p.length%2
+      const swingAt=i=>(p.song?songTime(p,i):i)%p.length%2
+      const a=swingAt(whole), b=swingAt(whole+1)
       return step+(a+(b-a)*fraction)*p.swing/100
     }
-    for(const s of row.score[pattern][n]) {
-      const start=index-n+s.start
+    // When entering a trimmed phrase, sound notes already held at its new start.
+    const notes=chase?row.track.patterns[pattern]:row.score[pattern][n]
+    for(const s of notes) {
+      if(chase&&(s.start>=n||s.start+s.duration<=n))continue
+      const start=chase?index:index-n+s.start
       const at=warp(start)
       const offset=Math.round(at*this.duration-this.frame)
       if(offset<0 || offset>=128)continue
       const id=++this.noteId
-      const end=warp(start+Math.min(s.duration,p.length))
-      const note=s.note+s.detune
+      const end=warp(Math.min(start+Math.min(s.duration-(chase?n-s.start:0),clip?.period??p.length),index+remaining))
+      const note=Math.max(0,Math.min(127,s.note+s.detune+(clip?.transpose??0)))
       const previous=s.slide && row.pending.find(h=>Math.abs(h.end-at)<1e-6)
       const glide=previous && !('legato' in row.track.params)
       row.events.push({type:'noteOn',offset,id,note:glide?previous.note:note,
-        velocity:Math.min(1,s.velocity/127*(s.accent?1.18:1)),accent:s.accent,slide:s.slide||undefined,
+        velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.accent?1.18:1)),accent:s.accent,slide:s.slide||undefined,
         glideSteps:s.glide,curve:s.curve,expression:s.expression,bend:s.bend,duration:end-at})
       if(glide)row.events.push({type:'glide',id,note,offset,seconds:.055,glideSteps:s.glide,curve:s.curve})
-      row.pending.push({id,end,pattern,start:n,source:s.id,note:note+(s.bend||0)})
+      row.pending.push({id,end,pattern,clip:clip?.id,start:Math.floor(s.start),source:s.id,note:note+(s.bend||0)})
     }
   }
 
   schedule(row,index) {
-    if(index<0) return
+    if(index<(this.origin||0)) return
     const p = this.project
-    const n = index%p.length
     const t = row.track
-    const pattern = p.song ? t.clips[Math.floor(index%this.steps/p.length)] : p.pattern
-    if(pattern<0)return
-    if(row.score)return this.scheduleNotes(row,index,pattern,n)
+    const step=p.song?songTime(p,index):index%p.length
+    const clip=row.timeline?.[step]
+    if(p.song&&!clip)return
+    const n=clip?localStep(clip,step):step
+    const pattern=clip?.pattern??p.pattern
+    if(row.score) {
+      const loop=p.arrangement?.loop
+      const remaining=clip?Math.min(endOf(clip),loop?.enabled?loop.end:this.steps)-step:Infinity
+      if(n&&clip&&(step===clip.start||index===this.origin||loop?.enabled&&step===loop.start))
+        this.scheduleNotes(row,index,pattern,n,clip,remaining,true)
+      return this.scheduleNotes(row,index,pattern,n,clip,remaining)
+    }
     const s = t.patterns[pattern]?.[n]
     if(!s?.on) return
     // Each repetition of a step shares one reproducible probability draw.
@@ -132,14 +167,14 @@ export class Engine {
       const draw = Math.sin((index+1)*128.31 + t.id.charCodeAt(0))*43758.5453
       if((draw-Math.floor(draw))*100>=s.probability) return
     }
-    const swing = n%2 ? p.swing/100 : 0
+    const swing = step%p.length%2 ? p.swing/100 : 0
     const start = (index+swing)*this.duration + s.timing*this.rate/1000
     for(let i=0;i<s.ratchet;i++){
-      const frame = Math.max(0,start + i*this.duration*(1-swing)/s.ratchet)
+      const frame = Math.max((this.origin||0)*this.duration,start + i*this.duration*(1-swing)/s.ratchet)
       const offset = Math.round(frame-this.frame)
       if(offset>=0 && offset<128) row.events.push({
         type:'trigger', offset,
-        velocity:Math.min(1,s.velocity/127*(s.accent?1.18:1)), accent:s.accent
+        velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.accent?1.18:1)), accent:s.accent
       })
     }
   }
