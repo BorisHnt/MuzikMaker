@@ -176,6 +176,7 @@ async function activate() {
   } catch(e) { notify('Audio unavailable · '+e.message); return false }
 }
 function transport(play,reset=false) {
+  if(play)stopAudition()
   playing=play
   if(reset) {
     stopAudition();releaseKeys();lastMeter=null;position=elapsed=0; pendingSeek=undefined; armed=false
@@ -419,6 +420,9 @@ main.onclick=e=>{
     }
     case 'quantize': if(!quantize(editProject(),ui))return notify('Quantize would overlap identical pitches');break
     case 'noteSlide': selected.slide=!selected.slide;selected.glide??=defaultChordGlide;ui.lane='pitch';break
+    case 'hearPitch':
+      if(selected)hearPitch(t,selected,el.dataset.startPitch)
+      return
     case 'chordGlide': {
       if(!selected||!isPolyphonic(t))return
       const chord=listNotes.filter(n=>n.start===selected.start)
@@ -694,9 +698,21 @@ main.onchange=e=>{
   }
   if(el.hasAttribute('data-seed')) {t.seed=val;commit();return}
   if(el.dataset.field) {
-    const s=t.patterns[editProject().pattern].find(n=>n.id===ui.note)
+    const notes=t.patterns[editProject().pattern],s=notes.find(n=>n.id===ui.note)
+    if(!s)return
+    const field=el.dataset.field
     const v=Math.max(+el.min,Math.min(+el.max,+el.value))
-    s[el.dataset.field]=['duration','glide'].includes(el.dataset.field)?Math.round(v*64)/64:el.dataset.field==='velocity'?Math.round(v):v
+    if(field==='note') {
+      const pitch=Math.round(v)
+      if(notes.some(n=>n!==s&&n.start===s.start&&n.note===pitch)) {
+        el.value=s.note
+        return notify('A note already has this pitch at the same step')
+      }
+      const top=+main.querySelector('.score').dataset.top
+      if(pitch>top||pitch<top-16)ui.octaves[t.id]=Math.min(108,Math.floor(pitch/12)*12)
+      s.note=pitch
+      if(!playing)preview(t,pitch+s.detune)
+    }else s[field]=['duration','glide'].includes(field)?Math.round(v*64)/64:field==='velocity'?Math.round(v):v
     commit();return
   }
   if(el.dataset.velocity || param==='morph'){commit();return}
@@ -787,6 +803,35 @@ function stopAudition() {
   clearTimeout(auditionTimer)
   for(const {track,id} of auditionNotes)audio.send({live:{track,event:{type:'noteOff',id}}})
   auditionNotes=[]
+}
+async function hearPitch(t,note,source) {
+  if(playing)return notify('Pause playback to hear the selected pitch')
+  if(!await activate()||playing)return
+  stopAudition()
+  const id=uid()
+  const clip=ui.view==='arranger'&&ui.editor==='clip'?byId(t,ui.clip):null
+  const transpose=clip?.transpose??0
+  const pitch=Math.min(127,Math.max(0,note.note+note.detune+transpose))
+  const velocity=Math.min(1,note.velocity/127*(clip?.velocity??100)/100)
+  const stepMs=240000/p.bpm/p.division
+  const glideSteps=note.glide??defaultChordGlide
+  const duration=note.bend?note.duration:glideSteps
+  const play=event=>audio.send({live:{track:t.id,event}})
+  const finish=type=>{
+    const next=uid()
+    play({type,id:next,fromId:id,note:pitch,velocity,glideSteps,duration,bend:note.bend,curve:note.curve})
+    auditionNotes=[{track:t.id,id:next}]
+    auditionTimer=setTimeout(stopAudition,Math.max(450,duration*stepMs+180))
+  }
+  if(source===undefined)finish('noteOn')
+  else {
+    play({type:'noteOn',id,note:Math.min(127,Math.max(0,Number(source)+transpose)),velocity})
+    auditionNotes=[{track:t.id,id}]
+    auditionTimer=setTimeout(()=>{
+      if(playing){stopAudition();return}
+      finish('noteTransition')
+    },Math.max(220,Math.min(1200,t.params.attack*1000||0)))
+  }
 }
 function requireAudio() {
   if(!audio.node||audio.context?.state!=='running')throw Error('Click Audio on in MuzikMaker first')

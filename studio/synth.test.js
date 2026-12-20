@@ -153,6 +153,32 @@ test('Directed glide links bridge gaps and hand off overlaps without changing wr
   assert.deepEqual(t.patterns[0].map(n=>n.duration),[1,3,1,1])
 })
 
+test('Seeking to or into a glide restores its pitch trajectory for real oscillators',()=>{
+  const {p,t}=song('atlas-s2')
+  p.length=8
+  const source={...newNote(0,60),bend:2}
+  const destination={...newNote(4,74,4),slide:true,glideFrom:source.id,glide:2,curve:0}
+  t.patterns[0]=[source,destination]
+  for(const fs of [44100,48000]) {
+    const e=new Engine(fs),out=block()
+    e.update(p)
+    const synth=e.tracks.get(t.id).units.get(t.id),phase=synth.phase.bind(synth)
+    const heard=[]
+    synth.phase=(voice,index,frequency)=>{
+      if(index===0&&voice.target===74)heard.push({pitch:voice.note,frequency})
+      return phase(voice,index,frequency)
+    }
+    for(const [step,pitch] of [[4,62],[5,68],[7,74]]) {
+      heard.length=0
+      e.seek(step)
+      e.render(out,true)
+      assert.equal(heard.length,128)
+      assert.ok(Math.abs(heard[0].pitch-pitch)<.003,fs+' Hz, step '+step)
+      if(step<6)assert.ok(heard.at(-1).frequency>heard[0].frequency)
+    }
+  }
+})
+
 test('Piano note replacement and imports reject malformed notes and genomes',()=>{
   const {p,t}=song('morphogen-bz')
   putNote(t.patterns[0],newNote(0,48,3))

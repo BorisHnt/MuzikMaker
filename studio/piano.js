@@ -1,6 +1,6 @@
 import { automationView } from './lanes.js'
 import { synths, uid } from './project.js'
-import { canLinkGlide, curvedProgress, defaultChordGlide, forwardLinks, isPolyphonic, matchVoices,
+import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic,
   naturalEnd, removeGlideLink, removeNote, setGlideLink, touches } from './voice-leading.js'
 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
@@ -38,40 +38,11 @@ export function quantize(p,ui) {
   return true
 }
 const notePitch = n => n.note+n.detune
-const touchingNotes = (list,start,length,endOf=n=>naturalEnd(n,length)) => list.filter(n=>{
+const touchingNotes = (list,start,length) => list.filter(n=>{
   if(n.start>=length)return false
-  const end=endOf(n)
+  const end=naturalEnd(n,length)
   return touches(end,start)||touches(end,start+length)
 }).sort((a,b)=>a.note-b.note)
-
-function rollGlides(list,length) {
-  const links=new Map(),groups=new Map(),pitches=new Map()
-  const forward=forwardLinks(list)
-  const end=n=>{
-    const next=forward.get(n.id)
-    return next?.start<length?next.start:naturalEnd(n,length)
-  }
-  for(const n of list)if(n.start<length) {
-    if(!groups.has(n.start))groups.set(n.start,[])
-    groups.get(n.start).push(n)
-  }
-  for(const [start,notes] of [...groups].sort(([a],[b])=>a-b)) {
-    const sources=notes.some(n=>n.slide)?touchingNotes(list,start,length,end).map(n=>({
-      id:n.id,pitch:pitches.get(n.id)??notePitch(n)+(n.bend??0)
-    })):[]
-    const matches=matchVoices(sources,notes.filter(n=>n.slide).map(n=>({
-      id:n.id,pitch:notePitch(n),glideFrom:n.glideFrom
-    })))
-    for(const n of notes) {
-      const from=matches.get(n.id), target=notePitch(n), time=end(n)-n.start
-      const glide=n.glide??defaultChordGlide
-      if(from)links.set(n.id,from)
-      const pitch=from&&time<glide?from.pitch+(target-from.pitch)*curvedProgress(time/glide,n.curve??1):target
-      pitches.set(n.id,pitch+(n.bend??0))
-    }
-  }
-  return {links,end}
-}
 
 function anchor(note,out,length,top) {
   const bar=Math.min(note.duration,length-note.start)
@@ -116,7 +87,8 @@ export function piano(p,ui,name,model) {
   const selected=visible.find(s=>s.id===ui.note)
   const polyphonic=isPolyphonic(t)
   const linkMode=polyphonic&&ui.tool==='glide'
-  const glides=polyphonic?rollGlides(list,p.length):null
+  const glides=polyphonic?glidePlan(list,p.length):null
+  const source=selected&&glides?.links.get(selected.id)
   const chord=selected&&list.filter(n=>n.start===selected.start)
   const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
   const tool=(id,title)=>`<button data-act="${id}" aria-pressed="${ui.tool===id}">${title}</button>`
@@ -171,15 +143,17 @@ export function piano(p,ui,name,model) {
       <button data-auto-act="add" data-scope="${p.pattern}">+ Add lane</button></div>
     ${ui.lane==='automation'?automationView(p,ui,p.pattern):''}
     <div class="note-details">${selected?`<div><h2>${pitch(selected.note)}</h2><small>Step ${+(selected.start+1).toFixed(3)} / MIDI</small></div>
-    ${field('duration','Duration',1/64,32,'any')}${field('velocity','Velocity',1,127)}${field('detune','Pitch offset',-1,1,.01)}
+    ${field('note','MIDI note',12,119)}${field('duration','Duration',1/64,32,'any')}${field('velocity','Velocity',1,127)}${field('detune','Fine pitch',-1,1,.01)}
     <button data-act="noteSlide" aria-pressed="${selected.slide}">Glide</button>
     ${polyphonic&&chord.length>1?`<button data-act="chordGlide" aria-pressed="${chord.every(n=>n.slide)}">Glide chord</button>`:''}
     <button title="Accent" data-act="noteAccent" aria-pressed="${selected.accent}">Accent</button>
     <button data-act="duplicate">Duplicate</button><button data-act="delete">×</button>`:
     '<small>Draw a note or select one to edit · Drag its right edge to change duration · Use + / − to change octave</small>'}</div>
     ${selected&&ui.lane==='pitch'?`<div class="note-details">
-      ${field('glide','Glide steps',0,8,'any',defaultChordGlide)}${field('curve','S-curve',0,1,.01,1)}${field('bend','End pitch · st',-12,12,.01)}
-      ${polyphonic&&selected.slide?glideSource(list,selected,p.length,glides.links.get(selected.id)):''}
+      ${field('glide','Glide steps · '+Math.round((selected.glide??defaultChordGlide)*240000/p.bpm/p.division)+' ms',0,8,'any',defaultChordGlide)}
+      ${field('curve','S-curve',0,1,.01,1)}${field('bend','Bend · semitones',-12,12,.01)}
+      ${polyphonic&&selected.slide?glideSource(list,selected,p.length,source):''}
+      ${source||selected.bend?`<button data-act="hearPitch" ${source?`data-start-pitch="${source.pitch}"`:''}>Hear pitch</button>`:''}
       ${polyphonic&&selected.slide&&chord.some(n=>n!==selected&&n.slide)?'<button data-act="chordGlideTiming">Apply timing to chord</button>':''}</div>`:''}
     ${selected&&ui.lane==='expression'?`<div class="note-details">${field('expression','End level',0,1,.01,1)}<small>Each voice fades from its original velocity to the selected fraction.</small></div>`:''}
     <div class="keys-bar"><button data-act="rack">Rack ↗</button><button data-act="clearRow">Clear track</button>

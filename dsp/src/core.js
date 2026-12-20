@@ -148,9 +148,15 @@ export class VoiceEngine extends Module {
   voiceAllocate(){}
   resetState(){for(const v of this.voices){v.active=false;v.id=null;v.fade=0;v.level=0;v.lastL=v.lastR=0;}this.voiceReset();}
   voiceReset(){}
-  startVoice(v,e){const oldL=v.active?v.lastL:0,oldR=v.active?v.lastR:0;v.active=true;v.pan=v.side=0;v.id=e.id??e.note??60;v.note=v.target=clamp(Number.isFinite(e.note)?e.note:60,-24,156);v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);v.t=0;v.glide=v.glideTotal=0;v.choke=v.chokeTotal=0;v.phase.fill(0);v.data.fill(0);v.f1.reset();v.f2.reset();v.low.reset();v.high.reset();v.env.reset();v.fenv.reset();v.env.on();v.fenv.on();v.fadeL=oldL;v.fadeR=oldR;v.fade=(oldL!==0||oldR!==0)?Math.round(.003*this.fs):0;v.lastL=v.lastR=0;v.level=0;this.articulation(v,e);this.setup(v,e);}
+  startVoice(v,e){const oldL=v.active?v.lastL:0,oldR=v.active?v.lastR:0;v.active=true;v.pan=v.side=0;v.id=e.id??e.note??60;v.note=v.target=clamp(Number.isFinite(e.note)?e.note:60,-24,156);v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);v.t=0;v.glide=v.glideTotal=0;v.choke=v.chokeTotal=0;v.phase.fill(0);v.data.fill(0);v.f1.reset();v.f2.reset();v.low.reset();v.high.reset();v.env.reset();v.fenv.reset();v.env.on();v.fenv.on();v.fadeL=oldL;v.fadeR=oldR;v.fade=(oldL!==0||oldR!==0)?Math.round(.003*this.fs):0;v.lastL=v.lastR=0;v.level=0;this.articulation(v,e);this.setup(v,e);
+    if(Number.isFinite(e.glideStart)&&e.glideSteps>v.ageSteps) {
+      v.glideStart=clamp(e.glideStart,-24,156);
+      v.glideSteps=e.glideSteps;
+      v.glideElapsed=v.ageSteps;
+    }
+  }
   articulation(v,e) {
-    v.ageSteps=0; v.duration=e.duration||0; v.expression=e.expression??1; v.bend=e.bend||0;
+    v.ageSteps=e.elapsedSteps??0; v.duration=e.duration||0; v.expression=e.expression??1; v.bend=e.bend||0;
     v.curve=e.curve??1; v.glideSteps=0;
     v.renderedBend=0;v.renderedGain=v.velocity;v.velocityRamp=0;
   }

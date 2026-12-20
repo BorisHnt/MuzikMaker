@@ -77,6 +77,39 @@ export function matchVoices(sources,destinations) {
   return links
 }
 
+// Reconstruct the start pitch from the score for drawing, audition and seeking.
+export function glidePlan(list,length,{pitch=n=>n.note+n.detune,time=step=>step,wrap=true}={}) {
+  const links=new Map(),groups=new Map(),pitches=new Map()
+  const forward=forwardLinks(list)
+  const end=n=>{
+    const next=forward.get(n.id)
+    return next?.start<length?next.start:naturalEnd(n,length)
+  }
+  const notes=list.filter(n=>n.start<length)
+  for(const n of notes) {
+    if(!groups.has(n.start))groups.set(n.start,[])
+    groups.get(n.start).push(n)
+  }
+  for(const [start,chord] of [...groups].sort(([a],[b])=>a-b)) {
+    const sliding=chord.filter(n=>n.slide)
+    if(sliding.length) {
+      const candidates=notes.filter(n=>touches(end(n),start)||wrap&&touches(end(n),start+length))
+      const sources=candidates.map(n=>({id:n.id,pitch:pitches.get(n.id)??pitch(n)+(n.bend??0)}))
+      const targets=sliding.map(n=>({id:n.id,pitch:pitch(n),glideFrom:n.glideFrom}))
+      for(const [id,source] of matchVoices(sources,targets))links.set(id,source)
+    }
+    for(const n of chord) {
+      const source=links.get(n.id),target=pitch(n),duration=time(end(n))-time(n.start)
+      const glide=n.glide??defaultChordGlide
+      const reached=source&&duration<glide
+        ?source.pitch+(target-source.pitch)*curvedProgress(duration/glide,n.curve??1)
+        :target
+      pitches.set(n.id,reached+(n.bend??0))
+    }
+  }
+  return {links,end}
+}
+
 // New event IDs must carry the links when an independent pattern is created.
 export function renewNoteIds(notes) {
   const ids=new Map(notes.map(n=>[n.id,crypto.randomUUID()]))
