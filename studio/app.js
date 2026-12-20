@@ -1,3 +1,4 @@
+import { applyAtlasPreset, atlasScene } from './atlas.js'
 import { replaceInstrument } from './replace-instrument.js'
 import { applyPulsePreset } from './pulse.js'
 import { harmonicKeys } from '../dsp/src/instruments/pulse-parameters.js'
@@ -96,7 +97,7 @@ function navigate(view) {
   window.scrollTo(0,0)
 }
 
-const pulseDetails=new Set()
+const panelDetails=new Set()
 function render() {
   cancelEffectDrag()
   ui.row=Math.min(p.tracks.length-1,ui.row)
@@ -116,7 +117,7 @@ function render() {
   })
   timeline.mount()
   for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
-  if(ui.view==='rack') mountRack(main,p,pulseDetails).catch(e=>{console.error(e);notify('Could not load rack artwork')})
+  if(ui.view==='rack') mountRack(main,p,panelDetails).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
 }
 
@@ -309,6 +310,18 @@ function choose(title,items,pick) {
 
 const rowIndex=el=>Number(el.closest('[data-row]')?.dataset.row??ui.row)
 const fxIndex=el=>Number(el.closest('[data-fx]')?.dataset.fx)
+main.addEventListener('atlas-orbit',e=>{
+  const t=p.tracks[rowIndex(e.target)]
+  if(t?.type!=='atlas-s2'||t.params.schemaVersion!==2)return
+  const {x,y,commit:done}=e.detail
+  Object.assign(t.params,{orbitX:x,orbitY:y,orbitMode:0,orbitEnabled:1})
+  const panel=e.target.closest('.panel')
+  panel.querySelector('[data-key=orbitMode][data-value="0"]').setAttribute('aria-pressed','true')
+  panel.querySelector('[data-key=orbitMode][data-value="1"]').setAttribute('aria-pressed','false')
+  panel.refresh()
+  if(done)commit(false)
+  else audio.send({project:p})
+})
 function selectStep(el,toggle) {
   ui.row=rowIndex(el)
   ui.step=Number(el.dataset.step)
@@ -439,7 +452,14 @@ main.onclick=e=>{
       }
       input.click();return
     }
-    case 'pulseVersion':
+    case 'atlasSceneStore':
+      atlasScene(t,+el.dataset.scene,'store')
+      notify('Stored Atlas scene')
+      break
+    case 'atlasSceneRecall':
+      atlasScene(t,+el.dataset.scene,'recall')
+      break
+    case 'instrumentVersion':
       t.params.schemaVersion=t.params.schemaVersion===1?2:1
       break
     case 'pulseHarmonics':
@@ -611,6 +631,10 @@ main.onchange=e=>{
   if(prop==='pattern'){selectPattern(p,val);p.song=false;ui.note=null;commit();return}
   if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
   if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
+  if(el.hasAttribute('data-atlas-preset')) {
+    if(el.value){applyAtlasPreset(t,el.value);commit()}
+    return
+  }
   if(el.hasAttribute('data-pulse-preset')) {
     if(el.value) {applyPulsePreset(t,el.value);commit()}
     return

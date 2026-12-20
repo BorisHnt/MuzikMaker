@@ -188,16 +188,17 @@ export class DrumEngine extends VoiceEngine {
 }
 // Monophonic last-note priority. Bounded preallocated key stack, stable external note IDs.
 export class MonoEngine extends VoiceEngine {
-  constructor(id,schema){super(id,schema,1);}
+  constructor(id,schema,poly=1){super(id,schema,poly);}
   voiceAllocate(){this.held=Array.from({length:32},()=>({id:null,note:0,velocity:0,accent:false}));this.heldCount=0;}
   voiceReset(){this.heldCount=0;}
   noteOn(e){const id=e.id??e.note??60,note=Number.isFinite(e.note)?e.note:60,velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);let k=this.heldCount;
     for(let i=0;i<k;i++)if(this.held[i].id===id){for(let j=i;j<k-1;j++)Object.assign(this.held[j],this.held[j+1]);k--;break;}
     if(k===32){for(let j=0;j<31;j++)Object.assign(this.held[j],this.held[j+1]);k--;}
     const h=this.held[k];h.id=id;h.note=note;h.velocity=velocity;h.accent=!!e.accent;this.heldCount=k+1;
-    const v=this.voices[0];if(v.active&&k>0&&(e.slide??this.p.legato)){v.id=id;v.velocity=velocity;this.articulation(v,e);this.glideVoice(v,note,this.p.glide,e);this.legato(v,e);}
+    const v=this.voices[0];if(v.active&&k>0&&(e.slide??this.legatoEnabled())){v.id=id;v.velocity=velocity;this.articulation(v,e);this.glideVoice(v,note,this.p.glide,e);this.legato(v,e);}
     else this.startVoice(v,e);
   }
+  legatoEnabled(){return this.p.legato;}
   legato(){}
   resumeHeld(){}
   noteOff(e){const id=e.id??e.note??60;let k=this.heldCount,i=0;while(i<k&&this.held[i].id!==id)i++;if(i===k)return;for(let j=i;j<k-1;j++)Object.assign(this.held[j],this.held[j+1]);this.heldCount=--k;

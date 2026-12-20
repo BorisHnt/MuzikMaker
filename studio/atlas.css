@@ -1,0 +1,106 @@
+.atlas-face {
+  --atlas-ink:#f3e8f7;
+  --atlas-dim:#ad9eae;
+  --atlas-pink:#ff8cab;
+  --atlas-violet:#d18df1;
+  --atlas-line:#433b4b;
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:10px;
+  padding:10px;
+  color:var(--atlas-ink);
+  background:#202028;
+}
+.atlas-face .atlas-head {
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:1.55fr 1.8fr .64fr .6fr;
+  align-items:center;
+  gap:10px;
+  padding:8px 12px;
+}
+.atlas-head,.atlas-section {
+  background:linear-gradient(145deg,#2c2933,#25252e 55%);
+  border:1px solid var(--atlas-line);
+  border-radius:12px;
+  box-shadow:inset 0 1px #ffffff0a,0 3px 8px #11111b8c;
+}
+.atlas-brand {display:flex;align-items:center;gap:8px}
+.atlas-brand img {width:39px;height:31px;filter:hue-rotate(155deg) saturate(1.7)}
+.atlas-brand h2 {font:600 36px/.95 Space,sans-serif;color:#e1a8ff;letter-spacing:-.05em}
+.atlas-brand small,.atlas-readout small,.atlas-preset span {color:var(--atlas-dim);font-size:9px;text-transform:uppercase}
+.atlas-preset,.atlas-readout {padding:5px 8px;min-height:44px;background:#1a1922;border:1px solid var(--atlas-line);border-radius:8px}
+.atlas-preset span {display:block;color:var(--atlas-pink)}
+.atlas-face .atlas-preset select {width:100%;padding:0 2px;background:transparent;border:0;color:var(--atlas-ink);font:600 14px Space}
+.atlas-readout output {display:block;font:12px Plex,monospace}
+.atlas-readout meter {width:100%;height:13px;accent-color:var(--atlas-violet)}
+.atlas-section {grid-column:span 3;padding:10px;min-width:0}
+.atlas-orbit-section {grid-column:span 4}
+.atlas-third,.atlas-voice {grid-column:span 2}
+.atlas-wide {grid-column:1/-1}
+.atlas-section h3 {display:flex;align-items:center;justify-content:space-between;font:600 14px Space;gap:5px;margin:0 0 7px}
+.atlas-section h3 span {color:var(--atlas-dim);font:9px Plex;letter-spacing:.025em;white-space:nowrap;text-transform:uppercase}
+.atlas-face button,.atlas-face select {
+  min-height:22px;border:1px solid #47404d;border-radius:12px;
+  background:#1b1922;color:#dbcbdf;font-size:10px;padding:0 6px
+}
+.atlas-face button[aria-pressed=true] {border-color:#d082f3;background:#643d75;color:#faf0ff}
+.atlas-switches {display:flex;gap:4px;margin:5px 0}
+.atlas-switches button {flex:1}
+.atlas-orbit {display:grid;grid-template-columns:1.45fr 1fr;gap:10px}
+.atlas-pad {
+  position:relative;min-height:144px;isolation:isolate;border-radius:12px;
+  background:repeating-radial-gradient(ellipse at center,#1a1922 0 22px,#604969 23px 24px,#1a1922 25px 31px);
+  border:1px solid var(--atlas-line);cursor:crosshair;touch-action:none
+}
+.atlas-pad::before,.atlas-pad::after {content:"";position:absolute;pointer-events:none;opacity:.65}
+.atlas-pad::before {left:50%;height:100%;border-left:1px dashed #aa7dbb}
+.atlas-pad::after {top:50%;width:100%;border-top:1px dashed #aa7dbb}
+.atlas-pad-labels {position:absolute;inset:5px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;pointer-events:none}
+.atlas-face .atlas-pad-labels button {
+  pointer-events:auto;background:none;border:0;color:var(--scene-tone);padding:0 5px;
+  min-height:16px;justify-self:start;align-self:start;font-size:9px;
+}
+.atlas-face .atlas-pad-labels button:nth-child(2n){justify-self:end}
+.atlas-face .atlas-pad-labels button:nth-child(n+3){align-self:end}
+.atlas-pad i {
+  position:absolute;z-index:1;pointer-events:none;width:12px;height:12px;border:2px solid #f4d0ff;
+  background:#a55dc8;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 12px #d487ff8a
+}
+.atlas-face canvas {
+  display:block;width:100%;height:54px;margin:4px 0 6px;border:1px solid var(--atlas-line);border-radius:7px;
+  background:repeating-linear-gradient(90deg,transparent 0 23px,#33303e 24px 25px),
+    repeating-linear-gradient(0deg,#1a1922 0 13px,#33303e 14px 15px)
+}
+.atlas-filter {display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:center}
+.atlas-controls {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;margin:6px 0}
+.atlas-select,.atlas-control {display:grid;gap:2px;min-width:0;align-content:start}
+.atlas-select span,.atlas-control span,.atlas-face summary {color:var(--atlas-dim);font-size:9px;text-transform:uppercase}
+.atlas-select select {width:100%;padding:0 3px}
+.atlas-control output {font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.atlas-face .atlas-control input {
+  appearance:none;height:5px;margin:7px 0;border-radius:5px;
+  background:linear-gradient(to right,var(--atlas-violet) var(--atlas-fill,0%),#3d3347 var(--atlas-fill,0%))
+}
+.atlas-control input::-webkit-slider-thumb {appearance:none;width:9px;height:12px;border-radius:4px;background:var(--atlas-pink)}
+.atlas-control input::-moz-range-thumb {width:9px;height:12px;border:0;border-radius:4px;background:var(--atlas-pink)}
+.atlas-rotary {justify-items:center;grid-template-rows:35px auto auto}
+.atlas-rotary span {grid-row:2}
+.atlas-dial {
+  grid-row:1;position:relative;width:34px;height:34px;border-radius:50%;
+  border:2px solid #4d4159;background:radial-gradient(circle at 38% 30%,#494050,#211e29 58%,#17141e)
+}
+.atlas-dial::after {
+  content:"";position:absolute;inset:2px;border-radius:50%;border:2px solid transparent;
+  border-top-color:var(--atlas-violet);border-left-color:var(--atlas-violet);transform:rotate(var(--atlas-angle))
+}
+.atlas-dial::before {
+  content:"";position:absolute;width:3px;height:4px;left:calc(50% - 1.5px);top:4px;border-radius:2px;
+  background:var(--atlas-pink);transform:rotate(var(--atlas-angle));transform-origin:50% 11px
+}
+.atlas-face .atlas-dial input {position:absolute;z-index:1;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:ns-resize}
+.atlas-dial:focus-within {outline:1px solid var(--atlas-violet);outline-offset:2px}
+.atlas-face details {border-top:1px solid var(--atlas-line);padding:4px 0}
+.atlas-face summary {cursor:pointer}
+.atlas-routes {display:grid;gap:5px;margin:6px 0}
+.atlas-routes>div {display:grid;grid-template-columns:15px 1.2fr 1.2fr .8fr .75fr .96fr;gap:3px;align-items:end}

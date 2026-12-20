@@ -34,6 +34,12 @@ class Studio extends AudioWorkletProcessor {
       for(const [id,row] of e.tracks) {
         levels[id] = row.peak
         for(const [key,dsp] of row.units) {
+          if(dsp.id==='atlas-s2'&&dsp.p.schemaVersion===2) {
+            const voices=dsp.voices.reduce((n,v)=>n+Number(v.active),0)
+            const trace=dsp.motionTrace
+            const motion=Array.from(trace,(_,i)=>trace[(dsp.motionAt+i)%trace.length])
+            effects[key]={voices,x:dsp.x,y:dsp.y,peak:dsp.peak,cutoffA:dsp.values.cutoffA,cutoffB:dsp.values.cutoffB,motion}
+          }
           if(dsp.id==='pulse-b1'&&dsp.p.schemaVersion===2) {
             const active=dsp.voices[0].active, start=dsp.scopeAt
             const trace=src=>Array.from(src,(_,i)=>active?src[(start+i)%src.length]:0)

@@ -1,3 +1,4 @@
+import { atlasMorphKeys } from '../dsp/src/instruments/atlas-parameters.js'
 import { compileSong, localStep, MAX_STEPS, patternCount, songLength, songTime } from './timeline.js'
 import { catalog } from '../dsp/src/index.js'
 import { clamp, lerp, P } from '../dsp/src/core.js'
@@ -94,6 +95,7 @@ export class Automation {
     this.project=p
     this.buses=new Map()
     this.controls=[]
+    this.atlasMasks=new Map()
     if(!p.lanes?.length)return
     const specs=targets(p), grouped=new Map()
     for(const lane of p.lanes) {
@@ -107,6 +109,12 @@ export class Automation {
         grouped.set(lane.target,control)
         if(!this.buses.has(id))this.buses.set(id,{})
         this.buses.get(id)[key]=samples
+        const track=p.tracks[row]
+        if(track?.id===id&&track.type==='atlas-s2'&&atlasMorphKeys.includes(key)) {
+          if(!this.atlasMasks.has(id))this.atlasMasks.set(id,{})
+          control.mask=new Uint8Array(128)
+          this.atlasMasks.get(id)[key]=control.mask
+        }
         this.controls.push(control)
       }
       if(lane.scope==='song')control.song=lane
@@ -121,10 +129,14 @@ export class Automation {
       for(let i=0;i<128;i++) {
         const step=(frame+i)/duration
         const at=p.song?songTime(p,step):step%this.length
-        if(c.song)c.samples[i]=valueAt(c.song,at)
+        if(c.song) {
+          c.samples[i]=valueAt(c.song,at)
+          if(c.mask)c.mask[i]=1
+        }
         else {
           const clip=this.song?.[c.row][Math.floor(at)]
           const lane=c.patterns[p.song?clip?.pattern:p.pattern]
+          if(c.mask)c.mask[i]=lane?1:0
           c.samples[i]=lane?valueAt(lane,clip?localStep(clip,at):at):c.base
         }
       }

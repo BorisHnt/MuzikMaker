@@ -1,3 +1,5 @@
+import { applyAtlasPreset, atlasScene } from './atlas.js'
+import { atlasPresets } from '../dsp/src/instruments/atlas-parameters.js'
 import { replaceInstrument } from './replace-instrument.js'
 import { pulsePresets } from '../dsp/src/instruments/pulse-parameters.js'
 import { applyPulsePreset } from './pulse.js'
@@ -19,7 +21,7 @@ export async function revision(p) {
   return Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 }
 export function catalogInfo() {
-  return [...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id)).map(m=>({id:m.id,name:m.name,kind:m.kind,parameters:m.parameters,preset:m.preset,...(m.id==='pulse-b1'?{presets:Object.keys(pulsePresets)}:m.id==='morphogen-bz'?{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))}:{})}))
+  return [...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id)).map(m=>({id:m.id,name:m.name,kind:m.kind,parameters:m.parameters,preset:m.preset,...(m.id==='pulse-b1'?{presets:Object.keys(pulsePresets)}:m.id==='atlas-s2'?{presets:Object.keys(atlasPresets)}:m.id==='morphogen-bz'?{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))}:{})}))
 }
 export async function projectInfo(p,args={}) {
   const t = args.track===undefined?null:p.tracks.find(t=>t.id===args.track)
@@ -82,6 +84,8 @@ export async function editProject(current,args) {
         if(a.type==='pulse-sc1'){const s=a.source!==undefined?getTrack(a.source):p.tracks.find(s=>s!==t);check(s&&s!==t,'Sidechain needs a different source');fx.source=s.id}
         t.fx.push(fx);results.push({op:a.op,id:remember(a.alias,fx.id)});break
       }
+      case 'set_atlas_preset': applyAtlasPreset(getTrack(a.track),a.preset);break
+      case 'atlas_scene': atlasScene(getTrack(a.track),a.scene,a.action);break
       case 'set_pulse_preset': applyPulsePreset(getTrack(a.track),a.preset);break
       case 'set_morphogen': {
         const t=getTrack(a.track)

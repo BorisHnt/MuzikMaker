@@ -60,6 +60,12 @@ Les nouvelles pistes Pulse s’ouvrent dans **Dual Osc Bass Lab**. Le rack propo
 
 Quatre presets servent de points de départ. Le bouton **Legacy** rappelle le moteur historique. Les anciens projets démarrent en Legacy et **Open V2** ouvre le nouveau moteur pour la piste. La façade expose les réglages au moteur à 1×. Les modes HQ 2×/4× restent à valider.
 
+### Atlas S‑2 V2
+
+**Orbital Polyphonic Synth** propose trois oscillateurs, deux filtres, trois ADSR, trois LFO et une matrice de douze routes. Les cinq presets ouvrent des nappes, des textures et des plucks. Les réglages de polyphonie et d’unison partagent un budget de 64 sous-voix. En mode Poly, les changements de routage, de type de filtre et d’unison s’appliquent aux nouvelles notes. Les projets existants s’ouvrent avec le moteur Legacy.
+
+Le pad **Orbit** mélange les quatre scènes. Pour éditer leurs valeurs, ouvrir **Edit scenes**. **Store base controls** copie les valeurs de base dans la scène choisie. Le mode **Orbit** anime le pad avec une trajectoire et une vitesse libre ou synchronisée. Les automations actives remplacent les paramètres de scène qu’elles ciblent avant l’application des macros et de la matrice.
+
 ### Morphogen BZ
 
 Ouvrir [le projet de démonstration](examples/Morphogen-BZ.json) avec **Open** puis lancer la lecture. Ses quatre nappes entrent à huit secondes d’intervalle. Brume, Verre liquide, Poussière et Marée noire utilisent uniquement Morphogen. Une dernière colonne vide laisse les sons s’éteindre.
