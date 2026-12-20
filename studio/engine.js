@@ -154,7 +154,7 @@ export class Engine {
       const offset=Math.round(at*this.duration-this.frame)
       if(offset<0 || offset>=128)continue
       const end=warp(Math.min(index-n+finish,index+remaining))
-      const elapsed=chase?at-warp(index-n+s.start):0
+      const elapsed=chase||s.preRoll?at-warp(index-n+s.start-(s.preRoll??0)):0
       let startPitch
       if(seeking&&row.polyphonic&&s.slide) {
         row.seekPlan??=glidePlan(row.track.patterns[pattern],period,{
@@ -187,7 +187,7 @@ export class Engine {
       const glideStart=from?.pitch??startPitch
       const event={
         type:from?'noteTransition':'noteOn',offset,id,note,
-        velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.accent?1.18:1)),
+        velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.velocityScale??1)*(s.accent?1.18:1)),
         accent:s.accent,slide:s.slide||undefined,glideSteps:s.glide,
         curve:s.curve,expression:s.expression,bend:s.bend,duration,elapsedSteps:elapsed
       }

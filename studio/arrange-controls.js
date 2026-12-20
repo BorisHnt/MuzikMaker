@@ -1,6 +1,7 @@
 import { dimensions } from './arranger.js'
 import { byId, endOf, MAX_STEPS, ordered, sourcePeriod } from './timeline.js'
 import { copySelection, pasteClips, duplicateClips, extend, fits, growMidiCycle, insertClip, moveClips, placements, rememberMidiCycle, selection, splitClip, trim, unlinkClip } from './clips.js'
+import { mergeMidiClips } from './merge-midi.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 const grid=(p,ui)=>p.division/Math.min(ui.grid,p.division)
@@ -169,6 +170,9 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
         case 'split':
           if(c&&items.length===1)select(row,[splitClip(p,t,c,Math.floor(position()))])
           break
+        case 'merge':
+          if(items.length>=2)select(items[0].row,[mergeMidiClips(p,items)])
+          break
         case 'paste':
           if(clipboard)select(row,pasteClips(p,clipboard,row,ui.at))
           break
@@ -208,7 +212,7 @@ export function bindTimeline(main,ui,project,commit,notify,seek,position) {
     if(cancel&&e.key==='Escape'){cancel();return true}
     if(!ui.arrFocus)return false
     const key=e.key.toLowerCase()
-    const act=(e.ctrlKey||e.metaKey)?{d:'duplicate',e:'split',l:'loopSelection',c:'copy',x:'cut',v:'paste'}[key]:
+    const act=(e.ctrlKey||e.metaKey)?{d:'duplicate',e:'split',j:'merge',l:'loopSelection',c:'copy',x:'cut',v:'paste'}[key]:
       {delete:'delete',backspace:'delete',arrowleft:'left',arrowright:'right','+':'in','-':'out'}[key]
     if(!act)return false
     action(act)

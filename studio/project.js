@@ -154,7 +154,9 @@ export function validate(p) {
         for(const s of a) {
           check(typeof s.id==='string' && /^[a-z0-9-]{1,64}$/i.test(s.id) && !ids.has(s.id))
           ids.add(s.id)
-          range(s.start,0,maxSteps-1/64); int(s.note,12,119); range(s.duration,1/64,maxSteps)
+          range(s.start,0,maxSteps-1/64); int(s.note,p.version===2?0:12,p.version===2?127:119); range(s.duration,1/64,maxSteps)
+          if(s.preRoll!==undefined)range(s.preRoll,0,MAX_MIDI_STEPS)
+          if(s.velocityScale!==undefined)range(s.velocityScale,0,127)
           if(s.glide!==undefined)range(s.glide,0,8)
           if(s.glideFrom!=null)check(typeof s.glideFrom==='string'&&/^[a-z0-9-]{1,64}$/i.test(s.glideFrom))
           if(s.curve!==undefined)range(s.curve,0,1)

@@ -15,7 +15,7 @@ const clipFields = {
   transpose:int('Semitones'),velocity:int('Velocity scale, percent')
 }
 const noteFields = {
-  start:num('Start in sequencer steps'),note:int('MIDI pitch 12–119'),duration:num('Length in steps'),
+  start:num('Start in sequencer steps'),note:int('MIDI pitch 0–127'),duration:num('Length in steps'),
   velocity:int('1–127'),slide:bool,glide:num('Glide length 0–8 steps'),
   glideFrom:{type:['string','null'],description:'Optional source note UUID or alias for a polyphonic slide. Null uses automatic chord voice leading.'},
   bend:num('Final pitch offset in semitones -12 to 12'),curve:num('Glide shape 0–1'),
@@ -58,6 +58,8 @@ export const operations = [
   op('trim_clip',{track,clip,start:int('New start in steps'),end:int('New exclusive end in steps')},['track','clip']),
   op('edit_clip_group',{clips:{type:'array',minItems:1,maxItems:64,items:clip},
     action:{enum:['move','copy','duplicate','remove']},delta:int('Step offset for move or copy')},['clips','action']),
+  op('merge_midi_clips',{clips:{type:'array',minItems:2,maxItems:64,uniqueItems:true,items:clip},
+    name:str('Optional name for the new clip'),alias},['clips']),
   op('reset_parameters',{unit:str('Module UUID or alias'),parameters:{type:'array',minItems:1,maxItems:512,items:str('Parameter key')}},['unit']),
   op('edit_automation',{id:str('Automation lane UUID or alias'),enabled:bool,min:num('Lower value bound'),max:num('Upper value bound'),
     points,remove_at:{type:'array',maxItems:256,items:num('Position of a point to remove')}},['id']),

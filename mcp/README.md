@@ -42,6 +42,8 @@ Pour glisser automatiquement entre deux accords sur un synthé polyphonique, fai
 
 `set_midi_period` règle un cycle MIDI indépendamment de la grille de batterie. En 1/16, utiliser `length: 1024` pour 64 mesures. Placer ce pattern dans un seul `add_clip` de 1 024 pas. En lecture, `get_project` avec `track`, `detail: true`, `pattern`, `from` et `to` peut retourner les notes d’une plage plutôt que le pattern complet.
 
+`merge_midi_clips` fusionne les clips MIDI d’une même piste en un clip doté d’un pattern indépendant. Fournir `clips` avec les UUID ou alias des clips et, au besoin, `name` et `alias` pour le résultat. Les répétitions, offsets et automations sont inscrits dans la nouvelle phrase. Les silences gardent leur durée.
+
 `edit_glide_links` reproduit le tracé et le clic droit du piano roll. Chaque entrée `{"from":"source","to":"destination","glide":1.5,"curve":0.5}` lie deux UUID de notes ou deux alias créés par `add_note` dans le même lot. Réutiliser la source pour des cibles simultanées crée une branche par destination, avec sa propre courbe. Utiliser `{"from":null,"to":"destination"}` pour supprimer le lien et désactiver son glide. Pour repasser en automatique via `edit_note`, régler `glideFrom: null` et `slide: true`.
 
 Par exemple, `list_modules` avec `{"module":"nexus-f4"}` donne les paramètres de Nexus. Utiliser l’identifiant de la piste comme `unit` dans `set_parameters` ou `reset_parameters`. Les anciens patches de Pulse, Atlas et Nexus gardent leur moteur Legacy tant que `schemaVersion` vaut 1. Charger un preset V2 ou régler `schemaVersion` à 2 pour exploiter le nouveau moteur.

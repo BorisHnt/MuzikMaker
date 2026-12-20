@@ -122,7 +122,7 @@ export async function editProject(current,args) {
     if(own(a,'glideFrom'))n.glideFrom=a.glideFrom===null?null:resolve(a.glideFrom)
   }
   const readNote=a=>{
-    check(a&&numeric(a.start,0,MAX_MIDI_STEPS-1/64)&&integer(a.note,12,119)&&numeric(a.duration,1/64,MAX_MIDI_STEPS),'Invalid note')
+    check(a&&numeric(a.start,0,MAX_MIDI_STEPS-1/64)&&integer(a.note,0,127)&&numeric(a.duration,1/64,MAX_MIDI_STEPS),'Invalid note')
     const n=newNote(a.start,a.note,a.duration)
     assign(n,a,noteArticulation)
     assignGlideSource(n,a)

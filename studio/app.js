@@ -18,6 +18,7 @@ import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
 import { bindEffectOrder, moveEffect } from './fx-order.js'
 import { Audio } from './audio.js'
 import { setMidiCycle } from './clips.js'
+import { mountPianoViewport, revealPianoPitch, savePianoScroll } from './piano-viewport.js'
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
 const $ = s=>document.querySelector(s)
@@ -113,14 +114,16 @@ function render() {
   $('#undo').disabled=!undo.length
   $('#redo').disabled=!redo.length
   $('nav').innerHTML=Object.keys(views).map(view=>`<button data-view="${view}" aria-current="${view===ui.view}">${view}</button>`).join('')
-  const scrolls=[...main.querySelectorAll('.scroll')].map(el=>[el.scrollLeft,el.scrollTop])
+  savePianoScroll(main,ui)
+  const scrolls=[...main.querySelectorAll('.scroll:not(.roll)')].map(el=>[el.scrollLeft,el.scrollTop])
   highlighted=null
   main.innerHTML=views[ui.view](p,ui)
   lightKeys()
-  main.querySelectorAll('.scroll').forEach((el,i)=>{
+  main.querySelectorAll('.scroll:not(.roll)').forEach((el,i)=>{
     if(scrolls[i]) [el.scrollLeft,el.scrollTop]=scrolls[i]
   })
   timeline.mount()
+  mountPianoViewport(main,ui)
   for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
   if(ui.view==='rack') mountRack(main,p,panelDetails).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
@@ -410,7 +413,11 @@ main.onclick=e=>{
   switch(act) {
     case 'piano': ui.row=r; return navigate('sequencer')
     case 'drums': ui.row=p.tracks.findIndex(t=>!isSynth(t)); break
-    case 'lower': case 'higher': ui.octaves[t.id]=root(t,ui)+(act==='lower'?-12:12); break
+    case 'lower': case 'higher':
+      ui.octaves[t.id]=root(t,ui)+(act==='lower'?-12:12)
+      commit()
+      revealPianoPitch(main,ui.octaves[t.id])
+      return
     case 'select': case 'draw': case 'glide': ui.tool=act;break
     case 'delete': if(selected)removeNote(listNotes,listNotes.indexOf(selected));break
     case 'duplicate': {
@@ -731,12 +738,12 @@ main.onchange=e=>{
         el.value=s.note
         return notify('A note already has this pitch at the same step')
       }
-      const top=+main.querySelector('.score').dataset.top
-      if(pitch>top||pitch<top-16)ui.octaves[t.id]=Math.min(108,Math.floor(pitch/12)*12)
       s.note=pitch
       if(!playing)preview(t,pitch+s.detune)
     }else s[field]=['duration','glide'].includes(field)?Math.round(v*64)/64:field==='velocity'?Math.round(v):v
-    commit();return
+    commit()
+    if(field==='note')revealPianoPitch(main,s.note)
+    return
   }
   if(el.dataset.velocity || param==='morph'){commit();return}
   if(el.dataset.gene || el.hasAttribute('data-partial')) {commit(false);return}
@@ -835,7 +842,7 @@ async function hearPitch(t,note,source) {
   const clip=ui.view==='arranger'&&ui.editor==='clip'?byId(t,ui.clip):null
   const transpose=clip?.transpose??0
   const pitch=Math.min(127,Math.max(0,note.note+note.detune+transpose))
-  const velocity=Math.min(1,note.velocity/127*(clip?.velocity??100)/100)
+  const velocity=Math.min(1,note.velocity/127*(note.velocityScale??1)*(clip?.velocity??100)/100)
   const stepMs=240000/p.bpm/p.division
   const glideSteps=note.glide??defaultChordGlide
   const duration=note.bend?note.duration:glideSteps

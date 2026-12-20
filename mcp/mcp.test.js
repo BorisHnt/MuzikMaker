@@ -222,3 +222,20 @@ test('MCP sets a 64-bar MIDI cycle, links multiple targets and reads a window wi
     [48,2,.2,t.patterns[8][0].id],[72,4,.8,t.patterns[8][0].id]
   ])
 })
+
+test('MCP merges selected MIDI clips and returns a usable alias for the result',async()=>{
+  const p=demo(), {revision}=await projectInfo(p)
+  const {project,results}=await editProject(p,{revision,operations:[
+    {op:'add_track',type:'atlas-s2',alias:'pad'},
+    {op:'add_clip',track:'pad',start:16,length:16,pattern:0,alias:'verse'},
+    {op:'add_clip',track:'pad',start:48,length:16,pattern:1,alias:'outro'},
+    {op:'add_note',track:'pad',pattern:0,start:0,note:60,duration:4},
+    {op:'add_note',track:'pad',pattern:1,start:1,note:55,duration:4},
+    {op:'merge_midi_clips',clips:['verse','outro'],alias:'combined'},
+    {op:'edit_clip',track:'pad',clip:'combined',name:'Combined MIDI'}
+  ]})
+  const t=project.tracks.at(-1),[clip]=t.clips
+  assert.equal(clip.id,results.find(r=>r.op==='merge_midi_clips').id)
+  assert.deepEqual([clip.name,clip.start,clip.length,clip.period],['Combined MIDI',16,48,48])
+  assert.deepEqual(t.patterns[clip.pattern].map(n=>n.start),[0,33])
+})

@@ -8,6 +8,7 @@ import { Automation, makeLane } from './automation.js'
 import { Engine } from './engine.js'
 import { newNote } from './piano.js'
 import { bounce } from './bounce.js'
+import { mergeMidiClips } from './merge-midi.js'
 
 function setup(...types) {
   const p={...demo(),tracks:types.map(type=>track(type,1)),song:true,bpm:120,swing:0}
@@ -171,4 +172,65 @@ test('A 64-bar MIDI source plays beyond step 32 and survives copy and reopening'
   e.render([new Float32Array(128),new Float32Array(128)],true)
   const voice=e.tracks.get(t.id).units.get(t.id).voices.find(v=>v.active)
   assert.equal(voice.note,72)
+})
+
+test('Merging MIDI renders trims, repeated notes, links and automation into a continuous pattern',()=>{
+  const p=setup('atlas-s2'),t=p.tracks[0]
+  p.swing=19
+  const first=insertClip(p,t,0,10)
+  Object.assign(first,{period:6,offset:1,transpose:-12,velocity:50})
+  const second=insertClip(p,t,12,8)
+  Object.assign(second,{period:4,transpose:12,velocity:150})
+  const unaffected=insertClip(p,t,24,6,first.pattern)
+  const source={...newNote(0,60,2),bend:2}
+  const target={...newNote(4,64,1),slide:true,glideFrom:source.id,glide:1.75,curve:.8}
+  t.patterns[first.pattern].push(source,target)
+  t.patterns[second.pattern].push(newNote(1,60,2))
+  const key='mix:'+t.id+'/gain'
+  const lane=makeLane(p,key,first.pattern,6)
+  lane.points=[{at:0,value:-18,curve:'bezier',tension:.9},{at:2,value:2,curve:'exponential',tension:.7},
+    {at:6,value:-6,curve:'linear',tension:0}]
+  p.lanes=[lane]
+  const before=structuredClone(p)
+  const capture=project=>{
+    const e=new Engine(24000),events=[]
+    const out=[new Float32Array(128),new Float32Array(128)]
+    e.update(project)
+    const voice=e.tracks.get(t.id).units.get(t.id),onEvent=voice.onEvent.bind(voice)
+    voice.onEvent=event=>{
+      events.push([event.type,e.frame+event.offset,event.note,event.glideStart,event.bend,
+        event.velocity,event.duration,event.elapsedSteps])
+      onEvent(event)
+    }
+    while(e.position<22)e.render(out,true)
+    return events
+  }
+  const merged=mergeMidiClips(p,[{row:0,c:second},{row:0,c:first}],'Merged section')
+  assert.deepEqual(t.clips,[merged,unaffected])
+  assert.deepEqual([merged.start,merged.length,merged.period,merged.offset],[0,20,20,0])
+  assert.deepEqual(t.patterns[first.pattern],[source,target])
+  const notes=t.patterns[merged.pattern]
+  assert.deepEqual(notes.map(n=>[n.start,n.note]),[[0,48],[3,52],[5,48],[9,52],[13,72],[17,72]])
+  assert.equal(notes[1].glideFrom,notes[0].id)
+  assert.equal(notes[3].glideFrom,notes[2].id)
+  assert.equal(notes[0].preRoll,1)
+  assert.equal(notes.at(-1).velocityScale,127/96)
+  const result=validate(JSON.parse(JSON.stringify(p)))
+  assert.deepEqual(capture(result),capture(before))
+  const oldAutomation=new Automation(before),newAutomation=new Automation(result)
+  for(let step=0;step<22;step++) {
+    oldAutomation.fill(step*16,16);newAutomation.fill(step*16,16)
+    for(let i=0;i<128;i++)assert.ok(Math.abs(oldAutomation.buses.get('mix:'+t.id).gain[i]-
+      newAutomation.buses.get('mix:'+t.id).gain[i])<1e-10)
+  }
+})
+
+test('Merging around an unselected clip leaves every source unchanged',()=>{
+  const p=setup('atlas-s2'),t=p.tracks[0]
+  const a=insertClip(p,t,0,4)
+  insertClip(p,t,4,4)
+  const c=insertClip(p,t,8,4)
+  const before=structuredClone(p)
+  assert.throws(()=>mergeMidiClips(p,[{row:0,c:a},{row:0,c:c}]),/Select all the clips/)
+  assert.deepEqual(p,before)
 })

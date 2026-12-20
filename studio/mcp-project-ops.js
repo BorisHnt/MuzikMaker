@@ -3,6 +3,7 @@ import { MAX_MIDI_NOTES, MAX_MIDI_STEPS, MAX_PATTERNS, MAX_STEPS, endOf, sourceP
 import { duplicateClips, extend, fits, moveClips, selection, trim } from './clips.js'
 import { targets } from './automation.js'
 import { canLinkGlide, isPolyphonic, removeGlideLink, renewNoteIds, setGlideLink } from './voice-leading.js'
+import { mergeMidiClips } from './merge-midi.js'
 
 const check=(condition,message)=>{if(!condition)throw Error(message)}
 const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max
@@ -190,6 +191,13 @@ export function extraOperation(p,a,{getTrack,getUnit,getClip,created,resolve,ban
         check((a.action==='move'||a.action==='copy')&&integer(a.delta,-MAX_STEPS,MAX_STEPS),'Choose an action and valid step offset')
         for(const c of moveClips(p,items,a.delta,0,a.action==='copy'))created(a,c.id)
       }
+      break
+    }
+    case 'merge_midi_clips': {
+      check(Array.isArray(a.clips)&&a.clips.length>=2&&a.clips.length<=64,'Choose 2–64 MIDI clips')
+      const ids=new Set(a.clips.map(resolve)),items=selection(p,ids)
+      check(items.length===ids.size&&ids.size===a.clips.length,'Unknown or duplicate clip')
+      created(a,mergeMidiClips(p,items,a.name).id)
       break
     }
     case 'reset_parameters': {

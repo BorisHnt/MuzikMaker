@@ -59,7 +59,9 @@ function trackRow(t,r,p,ui) {
 function inspector(p,ui) {
   const t=p.tracks[ui.row],c=byId(t,ui.clip),many=ui.selected.size>1
   const close=button('close','×','Close editor')
-  const actions=button('duplicate','Duplicate','Ctrl + D')+button('delete','Delete','Delete selected clips')
+  const merge=many&&isSynth(t)&&t.clips.filter(c=>ui.selected.has(c.id)).length===ui.selected.size
+  const actions=(merge?button('merge','Merge MIDI','Merge selected MIDI clips · Ctrl + J'):'')+
+    button('duplicate','Duplicate','Ctrl + D')+button('delete','Delete','Delete selected clips')
   if(!c||many)return `<div class="arr-empty" style="--c:${color(t)}">
     <strong>${many?ui.selected.size+' clips':esc(t.name)+' · '+label(ui.at,p)}</strong>
     ${many?actions:`${button('create','+ Clip','Create a new independent clip at the insertion point')}

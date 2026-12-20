@@ -6,6 +6,7 @@ import { clamp, lerp, P } from '../dsp/src/core.js'
 const modules=new Map(catalog.map(m=>[m.id,m]))
 const gain=P(0,-60,6,'dB'),pan=P(0,-1,1)
 export const curves=['linear','exponential','bezier','step']
+export const MAX_AUTOMATION_POINTS=4096
 export const span=(p,scope)=>scope==='song'?songLength(p):p.length
 
 // Targets survive reordering. Two instances of the same effect remain independent.
@@ -52,40 +53,62 @@ export function validateLanes(p,ids,check) {
     const {spec}=destination
     const valid=v=>Number.isFinite(v) && v>=spec.min && v<=spec.max && (!spec.step||Number.isInteger(v))
     check(valid(l.min) && valid(l.max) && l.min<l.max)
-    check(Array.isArray(l.points) && l.points.length>0 && l.points.length<=256)
+    check(Array.isArray(l.points) && l.points.length>0 && l.points.length<=MAX_AUTOMATION_POINTS)
     let last=-1
     for(const pt of l.points) {
       check(Number.isFinite(pt.at) && pt.at>=0 && pt.at<=(l.scope==='song'?MAX_STEPS:MAX_MIDI_STEPS) && pt.at>last)
       check(valid(pt.value) && pt.value>=l.min && pt.value<=l.max)
       check(curves.includes(pt.curve) && (!spec.step||pt.curve==='step'))
       check(Number.isFinite(pt.tension) && pt.tension>=0 && pt.tension<=1)
+      if(pt.toValue!==undefined)check(valid(pt.toValue)&&pt.toValue>=l.min&&pt.toValue<=l.max)
+      if(pt.bypass!==undefined)check(typeof pt.bypass==='boolean')
+      if(pt.range!==undefined)check(Array.isArray(pt.range)&&pt.range.length===2&&
+        pt.range.every(v=>Number.isFinite(v)&&v>=0&&v<=1)&&pt.range[0]<pt.range[1])
       last=pt.at
     }
   }
 }
 
-export function interpolate(a,b,t) {
-  if(a.curve==='step')return t<1?a.value:b.value
-  if(a.curve==='bezier')t=lerp(t,t*t*(3-2*t),a.tension)
+function shape(a,t) {
+  if(a.curve==='bezier')return lerp(t,t*t*(3-2*t),a.tension)
   if(a.curve==='exponential') {
     // A normalized exponential also works across zero and negative dB ranges.
     const k=1+6*a.tension
-    t=Math.expm1(k*t)/Math.expm1(k)
+    return Math.expm1(k*t)/Math.expm1(k)
   }
-  return lerp(a.value,b.value,t)
+  return t
 }
 
-export function valueAt(lane,at) {
+export function interpolate(a,b,t) {
+  if(a.curve==='step')return t<1?a.value:b.value
+  if(!a.range)return lerp(a.value,a.toValue??b.value,shape(a,t))
+  const [lo,hi]=a.range
+  const low=shape(a,lo), high=shape(a,hi)
+  const position=high>low?(shape(a,lerp(lo,hi,t))-low)/(high-low):t
+  return lerp(a.value,a.toValue??b.value,position)
+}
+
+export function automationIndex(lane,at) {
   const points=lane.points
   let lo=0,hi=points.length-1
-  if(at<=points[0].at)return points[0].value
-  if(at>=points[hi].at)return points[hi].value
+  if(at<=points[0].at)return 0
+  if(at>=points[hi].at)return hi
   while(hi-lo>1) {
     const mid=(lo+hi)>>1
     if(points[mid].at<=at)lo=mid
     else hi=mid
   }
-  return interpolate(points[lo],points[hi],(at-points[lo].at)/(points[hi].at-points[lo].at))
+  return lo
+}
+
+function segmentValue(lane,index,at,fallback) {
+  const a=lane.points[index],b=lane.points[index+1]
+  if(a.bypass)return fallback??a.value
+  return !b||at<=a.at?a.value:interpolate(a,b,(at-a.at)/(b.at-a.at))
+}
+
+export function valueAt(lane,at,fallback) {
+  return segmentValue(lane,automationIndex(lane,at),at,fallback)
 }
 
 // Compile at project change time. Reuse 128-sample control buffers on the audio thread.
@@ -136,8 +159,10 @@ export class Automation {
         else {
           const clip=this.song?.[c.row][Math.floor(at)]
           const lane=c.patterns[p.song?clip?.pattern:p.pattern]
-          if(c.mask)c.mask[i]=lane?1:0
-          c.samples[i]=lane?valueAt(lane,clip?localStep(clip,at):at%c.period):c.base
+          const local=clip?localStep(clip,at):at%c.period
+          const index=lane?automationIndex(lane,local):0
+          if(c.mask)c.mask[i]=lane&&!lane.points[index].bypass?1:0
+          c.samples[i]=lane?segmentValue(lane,index,local,c.base):c.base
         }
       }
     }
