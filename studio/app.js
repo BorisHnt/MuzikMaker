@@ -1,7 +1,9 @@
-import { demo, validate, instruments, isSynth, synths, track, patterns, modules, makeModule, emptyStep, uid } from './project.js'
+import { editing, unlinkClip, demo, validate, instruments, isSynth, synths, track, patterns, modules, makeModule, emptyStep, uid } from './project.js'
 import { views, format } from './views.js'
-import { keys, root, newNote, putNote, editRoll } from './piano.js'
+import { keys, root, newNote, putNote, editRoll, quantize } from './piano.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
+import { targets } from './automation.js'
+import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
 import { Audio } from './audio.js'
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
@@ -10,7 +12,8 @@ const main = $('main'), dialog = $('dialog')
 const key = 'muzikmaker.v1'
 const audio = new Audio()
 let p = demo(), playing=false, armed=false, position=0, timer
-const ui = {view:'sequencer',row:1,step:12,slot:0,open:new Set(),tool:'draw',octaves:{}}
+const ui = {view:'sequencer',row:1,step:12,slot:0,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
+const editProject=()=>editing(p,ui)
 const undo=[], redo=[]
 let last, badSave=false
 try {
@@ -74,10 +77,14 @@ function render() {
   $('#undo').disabled=!undo.length
   $('#redo').disabled=!redo.length
   $('nav').innerHTML=Object.keys(views).map(view=>`<button data-view="${view}" aria-current="${view===ui.view}">${view}</button>`).join('')
-  const x = $('.scroll')?.scrollLeft || 0
+  const scrolls=[...main.querySelectorAll('.scroll')].map(el=>[el.scrollLeft,el.scrollTop])
+  highlighted=null
   main.innerHTML=views[ui.view](p,ui)
   lightKeys()
-  if($('.scroll')) $('.scroll').scrollLeft=x
+  main.querySelectorAll('.scroll').forEach((el,i)=>{
+    if(scrolls[i]) [el.scrollLeft,el.scrollTop]=scrolls[i]
+  })
+  for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
   if(ui.view==='rack') mountRack(main,p).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
 }
@@ -87,19 +94,20 @@ function showPosition() {
   const beat = p.division/4, index=Math.floor(position)
   const bar=String(Math.floor(index/(4*beat))+1).padStart(2,'0')
   $('#clock').value=bar+'.'+(Math.floor(index/beat)%4+1)+'.'+(index%beat+1)
+  const clipPlaying=!p.song||p.tracks[ui.row].clips[Math.floor(index/p.length)%p.tracks[0].clips.length]===editProject().pattern
+  for(const box of main.querySelectorAll('.automation'))lanePosition(box,p,position,playing && (box.dataset.scope==='song'?p.song:clipPlaying))
   const cursor=$('#cursor')
   if(cursor) {
-    cursor.hidden=!playing
+    cursor.hidden=!playing||!clipPlaying
     cursor.style.left=(position%p.length)*100/p.length+'%'
   }
-  const selector=ui.view==='sequencer'?'[data-col="'+index%p.length+'"]':
-    ui.view==='arranger'&&p.song?'[data-slot="'+Math.floor(index/p.length)%p.tracks[0].clips.length+'"]':null
-  const current=playing&&selector ? main.querySelector(selector) : null
-  if(highlighted!==current) {
-    main.querySelectorAll('.playing').forEach(el=>el.classList.remove('playing'))
-    if(current) main.querySelectorAll(selector).forEach(el=>el.classList.add('playing'))
-    highlighted=current
-  }
+  const col='[data-col="'+index%p.length+'"]'
+  const slot='[data-slot="'+Math.floor(index/p.length)%p.tracks[0].clips.length+'"]'
+  const selector=[clipPlaying&&col,p.song&&slot].filter(Boolean).join(',')
+  if(playing && highlighted===selector)return
+  main.querySelectorAll('.playing').forEach(el=>el.classList.remove('playing'))
+  if(playing && selector)main.querySelectorAll(selector).forEach(el=>el.classList.add('playing'))
+  highlighted=playing?selector:null
 }
 
 function meter(data) {
@@ -192,7 +200,7 @@ async function tap(r) {
   const t=p.tracks[r]
   if(!t)return
   if(isSynth(t)){
-    ui.row=r
+    if(ui.view!=='arranger')ui.row=r
     preview(t,root(t,ui))
     return
   }
@@ -213,6 +221,7 @@ $('#record').onclick=async()=>{
   if(!armed && !await activate()) return
   armed=!armed
   if(armed) {
+    p.pattern=editProject().pattern
     p.song=false
     commit()
     notify('Recording pattern '+patterns[p.pattern]+' · Play keys or tap drums')
@@ -246,7 +255,7 @@ const fxIndex=el=>Number(el.closest('[data-fx]')?.dataset.fx)
 function selectStep(el,toggle) {
   ui.row=rowIndex(el)
   ui.step=Number(el.dataset.step)
-  const t=p.tracks[ui.row], s=t.patterns[p.pattern][ui.step]
+  const t=p.tracks[ui.row], s=t.patterns[editProject().pattern][ui.step]
   if(toggle) {
     s.on=!s.on
     if(s.on && !playing) tap(ui.row)
@@ -255,11 +264,19 @@ function selectStep(el,toggle) {
   main.querySelector('[data-row="'+ui.row+'"] [data-step="'+ui.step+'"]').focus({preventScroll:true})
 }
 main.oncontextmenu=e=>{
+  const point=e.target.closest('[data-point]')
+  if(point) {
+    e.preventDefault()
+    const l=p.lanes.find(l=>l.id===point.closest('[data-lane]').dataset.lane)
+    if(l.points.length>1)l.points.splice(+point.dataset.point,1)
+    ui.laneId=l.id;ui.point=0;commit();return
+  }
   const note=e.target.closest('[data-event]')
   if(note){
     e.preventDefault()
     const t=p.tracks[ui.row]
-    t.patterns[p.pattern]=t.patterns[p.pattern].filter(n=>n.id!==note.dataset.event)
+    const index=editProject().pattern
+    t.patterns[index]=t.patterns[index].filter(n=>n.id!==note.dataset.event)
     commit();return
   }
   const module=e.target.closest('.module')
@@ -269,6 +286,7 @@ main.oncontextmenu=e=>{
 }
 main.onpointerdown=e=>{
   if(e.button!==0)return
+  if(e.target.closest('.plot'))return drawLane(e,p,ui,commit,notify)
   const r=rowIndex(e.target),t=p.tracks[r]
   if(!t || !isSynth(t))return
   if(ui.view==='rack')ui.row=r
@@ -285,23 +303,40 @@ main.onpointerdown=e=>{
     }
     window.addEventListener('pointerup',end)
     window.addEventListener('pointercancel',end)
-  } else editRoll(e,p,ui,(t,note)=>{if(!playing)preview(t,note)},commit,notify)
+  } else editRoll(e,editProject(),ui,(t,note)=>{if(!playing)preview(t,note)},commit,notify)
 }
 main.onclick=e=>{
   const el=e.target.closest('button')
   if(!el) return
+  if(el.dataset.autoAct) {
+    laneAction(el,p,ui,choose,notify)
+    commit();return
+  }
   const {act,step,pattern,assign,clip}=el.dataset
   const r=rowIndex(el), index=fxIndex(el)
   const t=p.tracks[r], fx=t?.fx[index]
   const list=fx?t.fx:p.tracks, i=fx?index:r
-  const listNotes=t?.patterns[p.pattern]
+  const listNotes=t?.patterns[editProject().pattern]
   const selected=listNotes?.find(s=>s.id===ui.note)
   const s=listNotes?.[ui.step]
   if(el.hasAttribute('data-pitch'))return
   if(step!==undefined) return selectStep(el,!e.shiftKey)
   if(pattern!==undefined) {p.pattern=Number(pattern); p.song=false}
-  if(clip!==undefined) { ui.slot=Number(clip); ui.row=r; if(t.clips[ui.slot]<0)t.clips[ui.slot]=p.pattern }
-  if(assign!==undefined) t.clips[ui.slot]=Number(assign)
+  if(clip!==undefined||assign!==undefined||act==='edit') {
+    if(clip!==undefined){ui.slot=+clip;ui.row=r}
+    if(assign!==undefined)t.clips[ui.slot]=+assign
+    else if(t.clips[ui.slot]<0)t.clips[ui.slot]=p.pattern
+    const c=t.clips[ui.slot]
+    ui.editor=c<0?null:'clip'
+    if(!p.song && c>=0)p.pattern=c
+    ui.note=null;ui.lane='velocity';ui.drumAuto=false
+    commit()
+    main.querySelector('.clip.focus')?.scrollIntoView({block:'nearest',inline:'nearest'})
+    const dock=main.querySelector('.dock')
+    if(dock && dock.getBoundingClientRect().bottom>innerHeight)
+      main.querySelector('.arrangement').scrollIntoView({block:'start'})
+    return
+  }
   switch(act) {
     case 'piano': ui.row=r; return navigate('sequencer')
     case 'drums': ui.row=p.tracks.findIndex(t=>!isSynth(t)); break
@@ -311,14 +346,27 @@ main.onclick=e=>{
     case 'duplicate': {
       let start=selected.start+selected.duration
       while(start<p.length && listNotes.some(s=>s.start===start && s.note===selected.note))start++
-      if(start>=p.length)return notify('No space after this note')
+      if(start>p.length-1/64)return notify('No space after this note')
       const copy={...selected,id:uid(),start}
       if(!putNote(listNotes,copy))return notify('Maximum 256 notes')
       ui.note=copy.id;break
     }
-    case 'noteSlide': selected.slide=!selected.slide;break
+    case 'quantize': if(!quantize(editProject(),ui))return notify('Quantize would overlap identical pitches');break
+    case 'noteSlide': selected.slide=!selected.slide;selected.glide??=.5;ui.lane='pitch';break
     case 'noteAccent': selected.accent=!selected.accent;break
-    case 'clearRow': t.patterns[p.pattern]=[];break
+    case 'clearRow': t.patterns[editProject().pattern]=isSynth(t)?[]:Array.from({length:32},emptyStep);break
+    case 'unlink':
+      if(!unlinkClip(p,ui.row,ui.slot))return notify('Unlink needs an unused empty pattern and space for its automation')
+      ui.note=null;break
+    case 'closeEditor': ui.editor=null;break
+    case 'automation': ui.editor=ui.editor==='automation'?null:'automation';break
+    case 'drumLane': ui.drumAuto=el.dataset.show!=='steps';break
+    case 'slot':
+      ui.slot=+el.dataset.slot
+      if(ui.editor==='clip' && t.clips[ui.slot]<0)ui.editor=null
+      else if(ui.editor==='clip' && !p.song)p.pattern=t.clips[ui.slot]
+      break
+    case 'lane': ui.lane=el.dataset.laneView;break
     case 'chord': {
       const wasPlaying=ui.chord===t.id
       stopChord()
@@ -369,9 +417,18 @@ main.onclick=e=>{
     case 'mute': case 'solo': t[act]=!t[act]; break
     case 'toggle': s.on=!s.on; break
     case 'accent': s.accent=!s.accent; s.on=true; break
-    case 'mode': p.song=!p.song; if(p.song) {armed=false;transport(playing)} break
-    case 'clear': for(const row of p.tracks) row.patterns[p.pattern]=isSynth(row)?[]:Array.from({length:32},emptyStep); break
+    case 'mode': p.pattern=editProject().pattern;p.song=!p.song; if(p.song) {armed=false;transport(playing)} break
+    case 'clear':
+      for(const row of p.tracks)row.patterns[p.pattern]=isSynth(row)?[]:Array.from({length:32},emptyStep)
+      if(p.lanes)p.lanes=p.lanes.filter(l=>l.scope!==p.pattern)
+      break
     case 'copy': return choose('Copy pattern to',patterns.map((a,i)=>[i,'Pattern '+a]).filter(([i])=>i!==p.pattern),i=>{
+      if(p.lanes) {
+        const keep=p.lanes.filter(l=>l.scope!==i)
+        const copies=p.lanes.filter(l=>l.scope===p.pattern).map(l=>({...structuredClone(l),scope:i,id:uid()}))
+        if(keep.length+copies.length>128)return notify('Maximum 128 lanes')
+        p.lanes=keep.concat(copies)
+      }
       for(const row of p.tracks) {
         row.patterns[i]=structuredClone(row.patterns[p.pattern])
         if(isSynth(row))for(const n of row.patterns[i])n.id=uid()
@@ -400,6 +457,10 @@ main.onclick=e=>{
       if(!fx && ui.chord===t.id)stopChord()
       list.splice(i,1)
       if(!fx) for(const row of p.tracks) row.fx=row.fx.filter(f=>f.source!==t.id)
+      if(p.lanes) {
+        const remaining=targets(p)
+        p.lanes=p.lanes.filter(l=>remaining.has(l.target))
+      }
       break
     case 'up':case 'down': {
       const current=p.tracks[ui.row]
@@ -414,9 +475,6 @@ main.onclick=e=>{
       requestAnimationFrame(()=>$('.scroll').scrollLeft=$('.scroll').scrollWidth)
       break
     case 'shorten': if(t.clips.length>1)for(const row of p.tracks)row.clips.pop(); break
-    case 'edit':
-      if(t.clips[ui.slot]<0) return notify('Assign a pattern first')
-      p.pattern=t.clips[ui.slot]; p.song=false; ui.view='sequencer'; break
     case 'rack': ui.row=r; if(fx)ui.open.add(fx.id); navigate('rack')
       return main.querySelector('[data-row="'+r+'"]').scrollIntoView({block:'center'})
     case 'mix': return navigate('mixer')
@@ -450,9 +508,9 @@ main.oninput=e=>{
   const t=p.tracks[rowIndex(el)]
   const {velocity,partial,gene}=el.dataset
   if(velocity) {
-    t.patterns[p.pattern].find(n=>n.id===velocity).velocity=+el.value
+    t.patterns[editProject().pattern].find(n=>n.id===velocity)[el.dataset.attribute]=+el.value
     ui.note=velocity
-    el.style.setProperty('--v',el.value/1.27+'%')
+    el.style.setProperty('--v',100*(el.value-el.min)/(el.max-el.min)+'%')
   } else if(partial!==undefined || gene) {
     const genome=currentGenome(t)
     if(gene){
@@ -477,20 +535,23 @@ main.onchange=e=>{
   const el=e.target, {prop,note,param,source}=el.dataset
   const val=Math.max(Number(el.min||0),Math.min(Number(el.max||Infinity),Math.round(Number(el.value))))
   const t=p.tracks[rowIndex(el)]
+  if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
+  if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
   if(el.hasAttribute('data-pad')) {
     if(el.value!=='')applyPad(t,+el.value)
     commit();return
   }
   if(el.hasAttribute('data-seed')) {t.seed=val;commit();return}
   if(el.dataset.field) {
-    const s=t.patterns[p.pattern].find(n=>n.id===ui.note)
-    s[el.dataset.field]=Math.max(+el.min,Math.min(+el.max,+el.value))
+    const s=t.patterns[editProject().pattern].find(n=>n.id===ui.note)
+    const v=Math.max(+el.min,Math.min(+el.max,+el.value))
+    s[el.dataset.field]=['duration','glide'].includes(el.dataset.field)?Math.round(v*64)/64:el.dataset.field==='velocity'?Math.round(v):v
     commit();return
   }
   if(el.dataset.velocity || param==='morph'){commit();return}
   if(el.dataset.gene || el.hasAttribute('data-partial')) {commit(false);return}
   if(prop) p[prop]=val
-  if(note) p.tracks[ui.row].patterns[p.pattern][ui.step][note]=val
+  if(note) p.tracks[ui.row].patterns[editProject().pattern][ui.step][note]=val
   if(source!==undefined) {
     p.tracks[rowIndex(el)].fx[fxIndex(el)].source=el.value
     commit(); return
@@ -499,7 +560,7 @@ main.onchange=e=>{
   if(note || prop==='swing') el.value=val
   if(note) {
     const pad=main.querySelector('.pad.focus')
-    const s=p.tracks[ui.row].patterns[p.pattern][ui.step]
+    const s=p.tracks[ui.row].patterns[editProject().pattern][ui.step]
     if(s.on) {
       pad.querySelector('i').style.width=s.velocity/127*78+'%'
       pad.querySelector('b')?.remove()
@@ -518,7 +579,7 @@ document.addEventListener('keydown',e=>{
   }
   const t=p.tracks[ui.row]
   const keyIndex=keys.indexOf(e.key.toLowerCase()) // Follow the letters printed on AZERTY and QWERTY keyboards.
-  if(isSynth(t)&&['sequencer','rack'].includes(ui.view)&&keyIndex>=0 && root(t,ui)+keyIndex<=119 && !e.altKey) {
+  if(isSynth(t)&&(['sequencer','rack'].includes(ui.view)||ui.view==='arranger'&&ui.editor==='clip')&&keyIndex>=0 && root(t,ui)+keyIndex<=119 && !e.altKey) {
     e.preventDefault()
     press(t,root(t,ui)+keyIndex,e.code)
     return
@@ -541,10 +602,10 @@ $('#file').onchange=async e=>{
   const file=e.target.files[0]
   if(!file) return
   try {
-    if(file.size>5000000) throw Error()
+    if(file.size>10000000) throw Error()
     const next=validate(JSON.parse(await file.text()))
     transport(false,true)
-    p=next; commit()
+    p=next; ui.editor=null;ui.note=null;commit()
   } catch { notify('Unable to open this project · Check the JSON file') }
   e.target.value=''
 }

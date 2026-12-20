@@ -1,3 +1,4 @@
+import { Automation } from './automation.js'
 import { isSynth } from './project.js'
 import { createModule } from '../dsp/src/index.js'
 import { db, smoothCoef } from '../dsp/src/core.js'
@@ -19,6 +20,7 @@ export class Engine {
 
   update(p) {
     this.project = p
+    this.automation = new Automation(p)
     const frames = this.rate*240/p.bpm/p.division
     if (this.duration !== frames) this.frame = this.frame/(this.duration || frames)*frames
     this.duration = frames
@@ -49,7 +51,7 @@ export class Engine {
       if(isSynth(t)) {
         row.score=t.patterns.map(notes=>{
           const steps=Array.from({length:32},()=>[])
-          for(const note of notes) steps[note.start].push(note)
+          for(const note of notes) steps[Math.floor(note.start)].push(note)
           return steps
         })
         // Release deleted notes, even when a pattern is cleared mid-playback.
@@ -58,7 +60,9 @@ export class Engine {
             held.end=0
         }
       }
-      const gain = t.mute || (solo && !t.solo) ? 0 : db(t.gain)
+      row.silent=t.mute || (solo && !t.solo)
+      row.mixId='mix:'+t.id
+      const gain = row.silent ? 0 : db(t.gain)
       row.left = gain*Math.min(1,1-t.pan)
       row.right = gain*Math.min(1,1+t.pan)
       row.l ??= row.left
@@ -89,19 +93,27 @@ export class Engine {
 
   scheduleNotes(row,index,pattern,n) {
     const p=this.project
-    const swing=step=>step%p.length%2?p.swing/100:0
-    const offset=Math.round((index+swing(index))*this.duration-this.frame)
-    if(offset<0 || offset>=128)return
+    // Interpolate substeps between the two swung grid boundaries.
+    const warp=step=>{
+      const whole=Math.floor(step),fraction=step-whole
+      const a=whole%p.length%2, b=(whole+1)%p.length%2
+      return step+(a+(b-a)*fraction)*p.swing/100
+    }
     for(const s of row.score[pattern][n]) {
+      const start=index-n+s.start
+      const at=warp(start)
+      const offset=Math.round(at*this.duration-this.frame)
+      if(offset<0 || offset>=128)continue
       const id=++this.noteId
-      const end=index+Math.min(s.duration,p.length)
+      const end=warp(start+Math.min(s.duration,p.length))
       const note=s.note+s.detune
-      const previous=s.slide && row.pending.find(h=>Math.abs(h.end-index-swing(index))<1e-6)
+      const previous=s.slide && row.pending.find(h=>Math.abs(h.end-at)<1e-6)
       const glide=previous && !('legato' in row.track.params)
       row.events.push({type:'noteOn',offset,id,note:glide?previous.note:note,
-        velocity:Math.min(1,s.velocity/127*(s.accent?1.18:1)),accent:s.accent,slide:s.slide||undefined})
-      if(glide)row.events.push({type:'glide',id,note,offset,seconds:.055})
-      row.pending.push({id,end:end+swing(end),pattern,start:n,source:s.id,note})
+        velocity:Math.min(1,s.velocity/127*(s.accent?1.18:1)),accent:s.accent,slide:s.slide||undefined,
+        glideSteps:s.glide,curve:s.curve,expression:s.expression,bend:s.bend,duration:end-at})
+      if(glide)row.events.push({type:'glide',id,note,offset,seconds:.055,glideSteps:s.glide,curve:s.curve})
+      row.pending.push({id,end,pattern,start:n,source:s.id,note:note+(s.bend||0)})
     }
   }
 
@@ -135,6 +147,8 @@ export class Engine {
   render(out, playing) {
     const [left,right] = out
     left.fill(0); right.fill(0)
+    const buses=playing?this.automation.buses:null
+    if(playing)this.automation.fill(this.frame,this.duration)
     const margin = .03*this.rate
     const first = Math.floor((this.frame-margin-1)/this.duration)
     const last = Math.floor((this.frame+128+margin)/this.duration)
@@ -155,7 +169,9 @@ export class Engine {
         }
       }
       if(row.events.length>1) row.events.sort(order)
-      row.units.get(row.track.id).process([],row.raw,row.events)
+      const source=row.units.get(row.track.id)
+      source.stepFrames=this.duration
+      source.process([],row.raw,row.events,buses?.get(row.track.id))
       row.events.length = 0
     }
     for(const row of this.tracks.values()) {
@@ -167,20 +183,30 @@ export class Engine {
           for(let i=0;i<128;i++) peak=Math.max(peak,Math.abs(input[0][i]),Math.abs(input[1][i]))
           unit.inputPeak=peak
         }
-        unit.process([input,this.tracks.get(fx.source)?.raw],row.buffer)
+        unit.process([input,this.tracks.get(fx.source)?.raw],row.buffer,[],buses?.get(fx.id))
         unit.displayPeak=Math.max(unit.displayPeak||0,unit.peak)
         input = row.buffer
       }
+      const mix=buses?.get(row.mixId)
       for(let i=0;i<128;i++) {
-        row.l = row.left + (row.l-row.left)*this.smooth
-        row.r = row.right + (row.r-row.right)*this.smooth
+        let lGain=row.left,rGain=row.right
+        if(mix && !row.silent) {
+          const gain=db(mix.gain?.[i]??row.track.gain)
+          const pan=mix.pan?.[i]??row.track.pan
+          lGain=gain*Math.min(1,1-pan)
+          rGain=gain*Math.min(1,1+pan)
+        }
+        row.l = lGain + (row.l-lGain)*this.smooth
+        row.r = rGain + (row.r-rGain)*this.smooth
         const l = input[0][i]*row.l, r = input[1][i]*row.r
         row.peak = Math.max(row.peak,Math.abs(l),Math.abs(r))
         left[i]+=l; right[i]+=r
       }
     }
+    const master=buses?.get('master')?.gain
     for(let i=0;i<128;i++) {
-      this.volume = this.master + (this.volume-this.master)*this.smooth
+      const target=master?db(master[i]):this.master
+      this.volume = target + (this.volume-target)*this.smooth
       left[i]*=this.volume; right[i]*=this.volume
       this.peak = Math.max(this.peak,Math.abs(left[i]),Math.abs(right[i]))
     }

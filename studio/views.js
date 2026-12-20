@@ -1,6 +1,7 @@
-import { instruments, isSynth, modules, patterns } from './project.js'
+import { editing, instruments, isSynth, modules, patterns } from './project.js'
 import { laboratory, pads } from './genome.js'
 import { keyboard, piano } from './piano.js'
+import { automationView } from './lanes.js'
 
 const seq = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join('')
 const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
@@ -29,7 +30,7 @@ export function inspector(p,ui) {
   </div>`
 }
 
-function sequencer(p,ui) {
+function sequencer(p,ui,inline=false) {
   const track=p.tracks[ui.row]
   const group = p.division/4
   const synth=isSynth(track)
@@ -41,16 +42,18 @@ function sequencer(p,ui) {
     <button data-act="copy">Copy to…</button><button data-act="clear" title="Clear all tracks in pattern">Clear all</button>
     <small>${synth?'Drag notes or resize at right edge · Right-click deletes':'1–9 Play drums　·　Space Play / pause'}</small>
   </div>`
-  if(synth)return selector+piano(p,ui,name(track),model(track))+bank
+  if(synth)return (inline?'':selector)+piano(p,ui,name(track),model(track))+(inline?'':bank)
   const header = heading('Drum sequencer',`Pattern ${patterns[p.pattern]}　/　${p.length} steps`,
     `<select data-prop="division" aria-label="Subdivision">${options([8,16,32],p.division,['1/8','1/16','1/32'])}</select>
     <label>Length <input type="number" aria-label="Length" min="1" max="32" data-prop="length" value="${p.length}"></label>
     <label>Swing <input type="number" aria-label="Swing" min="0" max="60" data-prop="swing" value="${p.swing}">%</label>${selector?'':add}`)
-  return selector + header + `<div class="scroll"><div class="grid" style="--steps:${p.length};--w:${Math.max(1,p.length)*36}px">
+  const top=inline?heading('Drum sequencer',name(track)+' / '+model(track),
+    '<button data-act="clearRow">Clear track</button>'):selector+header
+  return top + `<div class="scroll"><div class="grid" style="--steps:${p.length};--w:${Math.max(1,p.length)*36}px">
     <div class="ruler"><div>Instrument<br>M　S</div>
       ${seq(p.length,(i)=>`<div data-col="${i}">${i%group===0?`<b style="--span:${Math.min(group,p.length-i)}">Beat ${Math.floor(i/group)+1}</b>`:''}${String(i+1).padStart(2,'0')}</div>`)}
     </div>
-    ${p.tracks.map((t,r)=>isSynth(t)?'':`<div data-row="${r}" class="line ${r===ui.row?'chosen':''}" style="${color(t)}">
+    ${p.tracks.map((t,r)=>isSynth(t)||inline&&r!==ui.row?'':`<div data-row="${r}" class="line ${r===ui.row?'chosen':''}" style="${color(t)}">
       ${label(t,r)}
       ${seq(p.length,i=>{
         const s=t.patterns[p.pattern][i]
@@ -60,7 +63,10 @@ function sequencer(p,ui) {
           ${s.on?`<i style="width:${s.velocity/127*78}%"></i>${s.probability<100||s.ratchet>1||s.accent?'<b></b>':''}`:''}</button>`
       })}</div>`).join('')}
   </div></div>
-  <section id="detail">${inspector(p,ui)}</section>`+bank
+  <section id="detail">${inspector(p,ui)}</section>
+  <div class="lane-tabs"><button data-act="drumLane" data-show="steps" aria-pressed="${!ui.drumAuto}">Steps</button>
+    <button data-act="drumLane" aria-pressed="${!!ui.drumAuto}">Automation</button></div>
+  ${ui.drumAuto?automationView(p,ui,p.pattern):''}`+(inline?'':bank)
 }
 
 function controls(u) {
@@ -120,18 +126,34 @@ function rack(p,ui) {
     '<button class="add-drum" data-act="add">+　Add instrument</button><small class="rack-help">Right-click a module for settings and effects　·　Double-click a control to reset</small>'
 }
 
+function miniature(t,c,length) {
+  if(c<0)return '+'
+  const pattern=t.patterns[c]
+  if(!isSynth(t))return patterns[c]+'<div>'+seq(length,j=>
+    `<i style="height:${pattern[j].on?pattern[j].velocity/1.27:0}%"></i>`)+'</div>'
+  const notes=pattern.filter(s=>s.start<length)
+  const low=Math.min(...notes.map(s=>s.note)),high=Math.max(...notes.map(s=>s.note))
+  return patterns[c]+' · MIDI<svg viewBox="0 0 100 16" preserveAspectRatio="none">'+notes.map(s=>
+    `<rect x="${100*s.start/length}" y="${(high-s.note)*13/Math.max(1,high-low)}" width="${Math.max(1,100*s.duration/length-.6)}" height="2.5"/>`).join('')+'</svg>'
+}
+
 function arranger(p,ui) {
-  const count=p.tracks[0].clips.length
-  return heading('Arranger',count+' slots / '+p.length+' steps each', mode(p)+'<button data-act="bar">+ Slot</button><button data-act="shorten">− Slot</button>'+add)+
-    `<div class="scroll"><div class="timeline" style="--steps:${count};--w:${count*94}px">
-    <div class="line"><strong>Tracks</strong>${seq(count,i=>`<small data-slot="${i}">${String(i+1).padStart(2,'0')}</small>`)}</div>
-    ${p.tracks.map((t,r)=>`<div class="line" data-row="${r}" style="${color(t)}">${label(t,r)}
-      ${t.clips.map((c,i)=>`<button class="clip ${r===ui.row&&i===ui.slot?'focus':''}" data-slot="${i}" data-clip="${i}">
-        ${c<0?'+':patterns[c]+'<div>'+seq(p.length,j=>`<i style="height:${isSynth(t)?Math.max(0,...t.patterns[c].filter(s=>s.start===j).map(s=>s.velocity/1.27)):t.patterns[c][j].on?t.patterns[c][j].velocity/1.27:0}%"></i>`)+'</div>'}
-      </button>`).join('')}</div>`).join('')}
-    </div></div><div class="bank"><strong>${name(p.tracks[ui.row])} / ${ui.slot+1}</strong>
-    ${patterns.map((a,i)=>`<button data-assign="${i}" aria-pressed="${p.tracks[ui.row].clips[ui.slot]===i}">${a}</button>`).join('')}
-    <button data-assign="-1">Clear</button><button data-act="edit">Edit in sequencer →</button></div>`
+  const t=p.tracks[ui.row],count=t.clips.length,c=t.clips[ui.slot]
+  const clip=ui.editor==='clip'&&c>=0,auto=ui.editor==='automation'
+  const links=t.clips.filter(v=>v===c).length
+  const tools=mode(p)+`<button data-act="automation" aria-pressed="${auto}">Automations</button>
+    <button data-act="bar">+ Slot</button><button data-act="shorten">− Slot</button>`+add
+  return heading('Arranger',count+' slots / '+p.length+' steps',tools)+
+    `<div class="scroll arrangement ${clip||auto?'docked':''}"><div class="timeline" style="--steps:${count};--w:${count*94}px">
+    <div class="line"><strong>Tracks</strong>${seq(count,i=>`<button data-act="slot" data-slot="${i}" aria-pressed="${i===ui.slot}">${String(i+1).padStart(2,'0')}</button>`)}</div>
+    ${p.tracks.map((row,r)=>`<div class="line" data-row="${r}" style="${color(row)}">${label(row,r)}
+      ${row.clips.map((value,i)=>`<button class="clip ${r===ui.row&&i===ui.slot?'focus':''}" data-slot="${i}" data-clip="${i}"
+        title="${name(row)} · ${value<0?'Assign pattern':patterns[value]} · Open ${isSynth(row)?'piano roll':'drum sequencer'}">${miniature(row,value,p.length)}</button>`).join('')}</div>`).join('')}
+    </div></div><div class="bank clip-bank" style="${color(t)}"><strong>${name(t)} / Slot ${ui.slot+1}</strong>
+    ${patterns.map((a,i)=>`<button data-assign="${i}" aria-pressed="${c===i}">${a}</button>`).join('')}
+    <button data-assign="-1">Clear</button>${clip&&links>1?`<small>${links} linked clips</small><button data-act="unlink" title="Copy to an empty pattern on this track">Unlink</button>`:''}
+    ${clip||auto?'<button data-act="closeEditor">Close ×</button>':`<button data-act="edit" ${c<0?'disabled':''}>Open editor ↓</button>`}</div>
+    ${clip||auto?`<section class="dock" style="${color(t)}">${clip?sequencer(editing(p,ui),ui,true):automationView(p,ui,'song')}</section>`:''}`
 }
 
 function mixer(p) {

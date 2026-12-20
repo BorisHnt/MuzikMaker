@@ -1,3 +1,4 @@
+import { targets, validateLanes } from './automation.js'
 import { catalog, createGenome } from '../dsp/src/index.js'
 
 export const modules = new Map(catalog.map(m => [m.id, m]))
@@ -27,6 +28,32 @@ export function track(type, bars) {
   const extra=type==='morphogen-bz'?{genomes:[createGenome(73),createGenome(991)],parent:0,preview:false,child:null,seed:4218}:{}
   return {...makeModule(type), ...extra, name:instruments[type][0], mute:false, solo:false, gain:0, pan:0, fx:[],
     clips:Array(bars).fill(0), patterns:patterns.map(() => synths[type]?[]:Array.from({length:32}, emptyStep))}
+}
+
+// An open clip can be edited while a different clip is playing in Song mode.
+export function editing(p,ui) {
+  const pattern=p.tracks[ui.row]?.clips[ui.slot]
+  return ui.view==='arranger' && ui.editor==='clip' && pattern>=0 ? {...p,pattern} : p
+}
+
+// Fork a linked clip only into an unused, empty bank on this track.
+export function unlinkClip(p,row,slot) {
+  const t=p.tracks[row],source=t.clips[slot]
+  if(source<0 || t.clips.filter(c=>c===source).length<2)return false
+  const specs=targets(p)
+  const lanes=(p.lanes||[]).filter(l=>specs.get(l.target).row===row)
+  const dest=t.patterns.findIndex((a,i)=>!t.clips.includes(i) &&
+    !lanes.some(l=>l.scope===i) && (isSynth(t)?!a.length:
+      a.every(s=>Object.entries(emptyStep()).every(([k,v])=>v===s[k]))))
+  const copies=lanes.filter(l=>l.scope===source)
+  if(dest<0 || (p.lanes?.length||0)+copies.length>128)return false
+  const notes=structuredClone(t.patterns[source])
+  if(isSynth(t))for(const n of notes)n.id=uid()
+  for(const l of copies)p.lanes.push({...structuredClone(l),id:uid(),scope:dest})
+  t.patterns[dest]=notes
+  t.clips[slot]=dest
+  if(!p.song)p.pattern=dest
+  return true
 }
 
 export function demo() {
@@ -111,10 +138,14 @@ export function validate(p) {
         for(const s of a) {
           check(typeof s.id==='string' && /^[a-z0-9-]{1,64}$/i.test(s.id) && !ids.has(s.id))
           ids.add(s.id)
-          int(s.start,0,31); int(s.note,12,119); int(s.duration,1,32)
+          range(s.start,0,32-1/64); int(s.note,12,119); range(s.duration,1/64,32)
+          if(s.glide!==undefined)range(s.glide,0,8)
+          if(s.curve!==undefined)range(s.curve,0,1)
+          if(s.expression!==undefined)range(s.expression,0,1)
+          if(s.bend!==undefined)range(s.bend,-12,12)
           int(s.velocity,1,127); flag(s.accent); flag(s.slide)
           range(s.detune,-1,1)
-          const key=s.start*128+s.note
+          const key=s.start+'/'+s.note
           check(!positions.has(key))
           positions.add(key)
         }
@@ -127,5 +158,6 @@ export function validate(p) {
       }
     }
   }
+  validateLanes(p,ids,check)
   return p
 }

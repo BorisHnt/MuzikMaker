@@ -88,7 +88,7 @@ export class ADSR {
 export const FX={bypass:D(0,0,1,['active','bypass'])};
 export const INST={level:P(-9,-60,6,'dB')};
 export class Module {
-  constructor(id,kind,schema){this.id=id;this.kind=kind;this.schema=Object.freeze(schema);this.keys=Object.keys(schema);this.p={};this.target={};this.coeff={};this.fs=48000;this.maxFrames=128;this.channels=2;this.latencyFrames=0;this.tailFrames=0;this.rng=new RNG();this.ready=false;this.peak=0;this.frame=0;this.l=this.r=0;this.dryL=this.dryR=0;this.bypassMix=0;this.faults=0;
+  constructor(id,kind,schema){this.id=id;this.kind=kind;this.schema=Object.freeze(schema);this.keys=Object.keys(schema);this.p={};this.target={};this.coeff={};this.fs=48000;this.maxFrames=128;this.stepFrames=6000;this.channels=2;this.latencyFrames=0;this.tailFrames=0;this.rng=new RNG();this.ready=false;this.peak=0;this.frame=0;this.l=this.r=0;this.dryL=this.dryR=0;this.bypassMix=0;this.faults=0;
     for(const k of this.keys){this.p[k]=this.target[k]=schema[k].default;}}
   init(fs=48000,maxFrames=128,channels=2){if(!Number.isFinite(fs)||fs<8000||fs>192000||!Number.isInteger(maxFrames)||maxFrames<1||![1,2].includes(channels))throw new RangeError('init(fs,maxFrames,channels)');
     this.fs=fs;this.maxFrames=maxFrames;this.channels=channels;for(const k of this.keys)this.coeff[k]=smoothCoef(fs,this.schema[k].smoothing);this.bypassCoef=smoothCoef(fs,.005);this.allocate();this.ready=true;this.reset(1);return this;}
@@ -111,8 +111,15 @@ export class Module {
     const main=inputs?.[0],sc=inputs?.[1],il=main?.[0],ir=main?.[1]??il,sl=sc?.[0],sr=sc?.[1]??sl;
     let ev=0,peak=0;
     for(let i=0;i<n;i++){
-      while(ev<events.length&&events[ev].offset===i)this.onEvent(events[ev++]);
-      for(const k of this.keys){const a=automation[k];if(a){const v=a[a.length===1?0:i];if(Number.isFinite(v)){this.p[k]=this.target[k]=this.sanitize(k,v);}}else this.p[k]=this.target[k]+this.coeff[k]*(this.p[k]-this.target[k]);}
+      // A trigger reads this sample's automated switches and envelopes.
+      if(ev<events.length && events[ev].offset===i) {
+        for(const k in automation) {
+          const a=automation[k],value=a[a.length===1?0:i];
+          if(Number.isFinite(value))this.p[k]=this.sanitize(k,value);
+        }
+        while(ev<events.length&&events[ev].offset===i)this.onEvent(events[ev++]);
+      }
+      for(const k of this.keys){const a=automation[k];if(a){const v=a[a.length===1?0:i];if(Number.isFinite(v)){this.p[k]=this.sanitize(k,v);}}else this.p[k]=this.target[k]+this.coeff[k]*(this.p[k]-this.target[k]);}
       const x=Number.isFinite(il?.[i])?il[i]:0,y=Number.isFinite(ir?.[i])?ir[i]:0;
       const c=Number.isFinite(sl?.[i])?sl[i]:0,d=Number.isFinite(sr?.[i])?sr[i]:0;
       this.dryL=x;this.dryR=y;this.tick(x,y,c,d);
@@ -131,15 +138,32 @@ export class VoiceEngine extends Module {
   voiceAllocate(){}
   resetState(){for(const v of this.voices){v.active=false;v.id=null;v.fade=0;v.level=0;v.lastL=v.lastR=0;}this.voiceReset();}
   voiceReset(){}
-  startVoice(v,e){const oldL=v.active?v.lastL:0,oldR=v.active?v.lastR:0;v.active=true;v.pan=0;v.id=e.id??e.note??60;v.note=v.target=clamp(Number.isFinite(e.note)?e.note:60,-24,156);v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);v.t=0;v.glide=v.glideTotal=0;v.choke=v.chokeTotal=0;v.phase.fill(0);v.data.fill(0);v.f1.reset();v.f2.reset();v.low.reset();v.high.reset();v.env.reset();v.fenv.reset();v.env.on();v.fenv.on();v.fadeL=oldL;v.fadeR=oldR;v.fade=(oldL!==0||oldR!==0)?Math.round(.003*this.fs):0;v.lastL=v.lastR=0;v.level=0;this.setup(v,e);}
+  startVoice(v,e){const oldL=v.active?v.lastL:0,oldR=v.active?v.lastR:0;v.active=true;v.pan=0;v.id=e.id??e.note??60;v.note=v.target=clamp(Number.isFinite(e.note)?e.note:60,-24,156);v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);v.t=0;v.glide=v.glideTotal=0;v.choke=v.chokeTotal=0;v.phase.fill(0);v.data.fill(0);v.f1.reset();v.f2.reset();v.low.reset();v.high.reset();v.env.reset();v.fenv.reset();v.env.on();v.fenv.on();v.fadeL=oldL;v.fadeR=oldR;v.fade=(oldL!==0||oldR!==0)?Math.round(.003*this.fs):0;v.lastL=v.lastR=0;v.level=0;this.articulation(v,e);this.setup(v,e);}
+  articulation(v,e) {
+    v.ageSteps=0; v.duration=e.duration||0; v.expression=e.expression??1; v.bend=e.bend||0;
+    v.curve=e.curve??1; v.glideSteps=0;
+  }
   setup(v,e){}
   noteOn(e){let v=this.voices.find(x=>!x.active);if(!v){v=this.voices[0];for(let i=1;i<this.voices.length;i++){const q=this.voices[i];if((q.t>0 && v.t===0) || (q.t>0 && q.level<v.level))v=q;}}this.startVoice(v,e);}
   noteOff(e){for(const v of this.voices)if(v.active&&v.id===(e.id??e.note??60)){v.env.off();v.fenv.off();}}
-  glideVoice(v,note,seconds){v.glideStart=v.note;v.target=clamp(note,-24,156);v.glide=v.glideTotal=Math.max(0,Math.round(seconds*this.fs));if(!v.glide)v.note=v.target;}
-  onEvent(e){if(e.type==='noteOn'||e.type==='trigger')this.noteOn(e);else if(e.type==='noteOff')this.noteOff(e);else if(e.type==='glide'&&Number.isFinite(e.note)){for(const v of this.voices)if(v.active&&v.id===e.id)this.glideVoice(v,e.note,clamp(Number.isFinite(e.seconds)?e.seconds:.055,0,30));}else if(e.type==='allNotesOff'){for(const v of this.voices){v.env.off();v.fenv.off();}}else super.onEvent(e);}
+  glideVoice(v,note,seconds,event={}){
+    v.glideStart=v.note;v.target=clamp(note,-24,156);v.curve=event.curve??1;
+    v.glideSteps=event.glideSteps??0;v.glideElapsed=0;
+    v.glide=v.glideTotal=event.glideSteps===undefined?Math.max(0,Math.round(seconds*this.fs)):0;
+    if(!v.glide&&!v.glideSteps)v.note=v.target;
+  }
+  onEvent(e){if(e.type==='noteOn'||e.type==='trigger')this.noteOn(e);else if(e.type==='noteOff')this.noteOff(e);else if(e.type==='glide'&&Number.isFinite(e.note)){for(const v of this.voices)if(v.active&&v.id===e.id)this.glideVoice(v,e.note,clamp(Number.isFinite(e.seconds)?e.seconds:.055,0,30),e);}else if(e.type==='allNotesOff'){for(const v of this.voices){v.env.off();v.fenv.off();}}else super.onEvent(e);}
   voice(v){return 0;}
-  tick(){let l=0,r=0;for(const v of this.voices){if(!v.active)continue;if(v.glide>0){v.note=lerp(v.glideStart,v.target,smoothstep(1-(--v.glide)/v.glideTotal));}
-    let s=this.voice(v);let a=1;if(v.choke){a=v.choke/v.chokeTotal;if(!--v.choke)v.active=false;}
+  tick(){let l=0,r=0;for(const v of this.voices){if(!v.active)continue;if(v.glideSteps || v.glide>0){
+      const t=v.glideSteps?Math.min(1,(v.glideElapsed+=1/this.stepFrames)/v.glideSteps):1-(--v.glide)/v.glideTotal;
+      v.note=lerp(v.glideStart,v.target,lerp(t,smoothstep(t),v.curve));
+      if(t>=1)v.glideSteps=0;
+    }
+    const progress=v.duration?Math.min(1,(v.ageSteps+=1/this.stepFrames)/v.duration):0;
+    const base=v.note;
+    v.note+=v.bend*lerp(progress,smoothstep(progress),v.curve);
+    let s=this.voice(v)*lerp(1,v.expression,progress);
+    v.note=base;let a=1;if(v.choke){a=v.choke/v.chokeTotal;if(!--v.choke)v.active=false;}
     const mono=s*a*v.velocity;let x=mono*(1-v.pan),y=mono*(1+v.pan);if(v.fade){const f=v.fade/Math.max(1,Math.round(.003*this.fs));x=x*(1-f)+v.fadeL*f;y=y*(1-f)+v.fadeR*f;v.fade--;}
     v.lastL=x;v.lastR=y;v.level=Math.max(Math.abs(x),v.level*.998);l+=x;r+=y;v.t+=1/this.fs;
   }const g=db(this.p.level);this.l=l*g;this.r=r*g;}
@@ -160,7 +184,7 @@ export class MonoEngine extends VoiceEngine {
     for(let i=0;i<k;i++)if(this.held[i].id===id){for(let j=i;j<k-1;j++)Object.assign(this.held[j],this.held[j+1]);k--;break;}
     if(k===32){for(let j=0;j<31;j++)Object.assign(this.held[j],this.held[j+1]);k--;}
     const h=this.held[k];h.id=id;h.note=note;h.velocity=velocity;this.heldCount=k+1;
-    const v=this.voices[0];if(v.active&&k>0&&(e.slide??this.p.legato)){v.id=id;v.velocity=velocity;this.glideVoice(v,note,this.p.glide);this.legato(v,e);}
+    const v=this.voices[0];if(v.active&&k>0&&(e.slide??this.p.legato)){v.id=id;v.velocity=velocity;this.articulation(v,e);this.glideVoice(v,note,this.p.glide,e);this.legato(v,e);}
     else this.startVoice(v,e);
   }
   legato(){}
