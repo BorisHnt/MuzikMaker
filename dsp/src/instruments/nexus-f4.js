@@ -1,5 +1,5 @@
 import {VoiceEngine,P,D,hz,TAU,clamp} from '../core.js';
-const operators={};for(let i=1;i<=4;i++){operators['ratio'+i]=P(i===1?1:i===2?2:i,0.25,16,'ratio');operators['index'+i]=P(i===1?1:i===2?1.5:i===3?.5:0,0,8,'rad');operators['decay'+i]=P(.6,.02,4,'s');}
+const operators={};for(let i=1;i<=4;i++){operators['ratio'+i]=P(i===1?1:i===2?2:i,0.25,16,'ratio');operators['index'+i]=P(i===1?1:i===2?1.5:i===3?.5:0,0,i===1?1:8,i===1?'':'rad');operators['decay'+i]=P(.6,.02,4,'s');}
 export default class NexusF4 extends VoiceEngine{
   constructor(){super('nexus-f4',{...operators,algorithm:D(0,0,2,['chain','parallel modulators','two stacks']),feedback:P(0,0,.85),attack:P(.01,0,1,'s'),decay:P(.3,.02,4,'s'),sustain:P(.75,0,1),release:P(.25,.005,4,'s')},8);}
   voice(v){const p=this.p,f=hz(v.note),band=clamp((this.fs*.42/f-1)/18,0,1);

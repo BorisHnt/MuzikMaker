@@ -13,8 +13,9 @@ class Studio extends AudioWorkletProcessor {
         this.engine.reset()
         this.awake = false
       }
-      if(data.tap) {
-        this.engine.tap(data.tap)
+      if(data.live || data.tap) {
+        if(data.live)this.engine.live(data.live.track,data.live.event)
+        else this.engine.tap(data.tap)
         this.awake = true
         this.lastSound = currentFrame
       }
@@ -32,6 +33,11 @@ class Studio extends AudioWorkletProcessor {
       for(const [id,row] of e.tracks) {
         levels[id] = row.peak
         for(const [key,dsp] of row.units) {
+          if(dsp.id==='morphogen-bz') {
+            let morph=0, voices=0
+            for(const v of dsp.voices)if(v.active){voices++;morph+=v.data[3]}
+            effects[key]={voices,morph:voices?morph/voices:dsp.p.morph}
+          }
           if(dsp.id==='vector-cp2'||dsp.id==='vector-ld1'||dsp.id==='dither-bx8') {
             effects[key]={input:dsp.inputPeak,peak:dsp.displayPeak,reduction:dsp.reductionDb}
             dsp.inputPeak=dsp.displayPeak=0

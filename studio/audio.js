@@ -1,5 +1,6 @@
 export class Audio {
   async start(project, meter, error) {
+    if(this.node && this.context.state==='running')return
     if(!this.context) {
       this.context = new AudioContext({latencyHint:'interactive'})
       this.ready = this.context.audioWorklet.addModule(new URL('./processor.js',import.meta.url)).then(()=>{

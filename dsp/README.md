@@ -50,7 +50,7 @@ package.json       configuration ES modules + npm test (sans installation)
 | ELEV A-3 | elev-a3.js | Mono, saw/square, deux biquads, accent, slide et enveloppe de cutoff | Filtre ladder/non linéaire et séquenceur accent/slide |
 | Nexus F-4 | nexus-f4.js | Quatre opérateurs de modulation de phase, 3 architectures, ratios, feedback, enveloppe globale et décroissances par opérateur | ADSR complète par opérateur, routage éditable, anti-aliasing plus poussé |
 | Atlas S-2 | atlas-s2.js | Deux oscillateurs, huit voix, ADSR amplitude et filtre, LFO, portamento individuel | Unison, modulation matricielle, prise en charge complète de Fluid Chords |
-| Morphogen BZ | morphogen-bz.js | 32 partiels morphables, FM, grains Hann, 16 grains, génome seedé A/B, croisement, mutation, chaos, feedback borné | Mono pour ce prototype ; grains actuellement mono et table interne ou tampon chargé ; moteur spectral et matrice à étoffer, polyphonie, visualisation réactive |
+| Morphogen BZ | morphogen-bz.js | 32 partiels morphables, FM, grains Hann, 16 grains, génome seedé A/B, croisement, mutation, chaos, feedback borné | Huit voix, 16 grains par voix, panoramique modulé, LFO de morphing, modulation en anneau et visualisation dans le rack. Source des grains mono interne ou tampon chargé |
 
 ### Effets
 

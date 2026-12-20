@@ -1,9 +1,10 @@
-import { modules } from './project.js'
+import { isSynth, modules } from './project.js'
 import { paintPlot, limiterTrace } from './displays.js'
 
 // Indices address the original Penpot layers, in export order. Controls use
 // the same 1:1 coordinate system as the 764 px / 746 px faceplates.
 const heights = {
+  'pulse-b1':225, 'elev-a3':236, 'nexus-f4':262, 'atlas-s2':256, 'morphogen-bz':380,
   'orbital-k01':224, 'nightform-sn4':236, 'helio-h8':192, 'elev-cl4':185,
   'orbital-t02':199, 'aureole-c9':211, ferrum:148, 'vector-ld1':224,
   'prisma-room':196, 'dither-bx8':192, 'chroma-eq5':225, 'vector-cp2':204,
@@ -149,7 +150,7 @@ function wire(panel,u,project,name,open) {
   function slider(key,num,x,y,w,format,diamond=false) {
     const g=layer(num), thumb=g.lastElementChild
     const cap=thumb.querySelector('ellipse')
-    const start=+cap.getAttribute('cx')
+    const start=cap?+cap.getAttribute('cx'):parseFloat(thumb.querySelector('path').getAttribute('d').slice(1))
     const filled=diamond?g.children.length-3:g.children.length-1
     control(key,'x',[x,y-14,w,28],num-1,format,n=>{
       const dest=x+w*n
@@ -161,7 +162,16 @@ function wire(panel,u,project,name,open) {
     },'end')
   }
   const enabled=info.kind==='instrument'?!u.mute:!p.bypass
-  if(info.kind==='instrument') {
+  if(isSynth(u)) {
+    const bz=name==='morphogen-bz'
+    const display=layer(bz?29:8)
+    button('mute',bz?[637,4,35,32]:[705,5,46,28],'Mute '+u.name,u.mute)
+    if(u.mute) layer(bz?3:4).style.opacity=.22
+    button('tap',{'pulse-b1':[16,51,290,85],'elev-a3':[14,49,335,131],'nexus-f4':[14,49,356,193],
+      'atlas-s2':[14,49,735,103],'morphogen-bz':[170,56,388,251]}[name],'Play '+u.name)
+    display.classList.add('reactive')
+    panel.meter=level=>display.style.filter=level>.005?'brightness('+(1+Math.min(.8,level*2))+')':''
+  } else if(info.kind==='instrument') {
     const power={'orbital-k01':[4,716,15,30,30],'nightform-sn4':[6,710,10,32,24],'helio-h8':[97,728,14,22,22]}[name]||[4,706,6,44,28]
     button('mute',power.slice(1),'Mute '+u.name,u.mute)
     if(u.mute) layer(power[0]).style.opacity=.2
@@ -194,7 +204,95 @@ function wire(panel,u,project,name,open) {
       return
     }
   }
+  const percent=(_,n)=>pct(n)
+  function flip(from,to) {
+    swapInk(layer(from),layer(to))
+    swapInk(layer(from+1),layer(to+1))
+  }
   switch(name){
+    case 'pulse-b1': {
+      ;['Sine','Saw','Square','Triangle'].forEach((label,i)=>choice('shape',i,[27+67*i,142,62,27],label))
+      if(p.shape)flip(9,9+2*p.shape)
+      button('switch',[27,174,266,23],'Legato',!!p.legato).dataset.key='legato'
+      if(!p.legato)text(17,'MONO / RETRIGGER')
+      slider('cutoff',21,341,91,166,hz)
+      slider('drive',25,551,91,166,percent)
+      slider('envelope',29,341,167,166,pct)
+      slider('glide',33,551,167,166,ms)
+      break
+    }
+    case 'elev-a3': {
+      choice('shape',1,[14,190,103,30],'Saw')
+      choice('shape',2,[124,190,103,30],'Square')
+      button('switch',[235,190,114,30],'Slide',!!p.legato).dataset.key='legato'
+      if(!p.legato) {
+        layer(13).querySelector('rect').style.fill=layer(11).querySelector('rect').style.fill
+        layer(14).querySelector('text').style.fill=layer(12).querySelector('text').style.fill
+      }
+      if(p.shape===2)flip(9,11)
+      ;['tune','cutoff','resonance','envDepth','decay','accent'].forEach((k,i)=>{
+        const num=18+4*i, bars=layer(num).querySelectorAll('rect[height="10"]')
+        control(k,'x',[374+129*(i%3),79+86*Math.floor(i/3),101,30],num-1,
+          [v=>v+' st',v=>hz(Math.round(v)),percent,percent,v=>ms(Math.round(v*1000)/1000),pct][i],n=>{
+            bars.forEach((b,j)=>b.style.fill=j<Math.round(n*bars.length)?'#ddef61':'#4b482c')
+          },'end')
+      })
+      break
+    }
+    case 'nexus-f4':
+      for(let i=0;i<4;i++){
+        const x=395+188*(i%2), y=110+90*Math.floor(i/2)
+        slider('index'+(i+1),13+6*i,x,y,148,percent)
+        control('ratio'+(i+1),'dial',[x-6,y-57,161,26],14+6*i,v=>v.toFixed(2),()=>{},'end')
+      }
+      break
+    case 'atlas-s2':
+      ;['mix','cutoff','resonance','attack','decay','sustain'].forEach((k,i)=>
+        slider(k,11+3*i,22+124*i,195,103,[pct,hz,percent,ms,ms,pct][i]))
+      break
+    case 'morphogen-bz': {
+      const modes=['spectral','fm','granular','chaos','feedback','cross']
+      modes.forEach((k,i)=>{
+        const el=button('engine',[24,88+31*i,127,25],'Toggle '+k)
+        el.dataset.key=k
+        redraw.push(()=>{
+          el.setAttribute('aria-pressed',p[k]>0)
+          layer(10+i*3).querySelector('rect').style.fill=p[k]>0?'#70d7cd':'#244449'
+        })
+      })
+      ;['morph','chaos','mutation','density','feedback'].forEach((k,i)=>
+        slider(k,33+i*3,586,92+47*i,145,k==='density'?percent:pct))
+      ;['parentA','parentB','cross','mutate','saveGenome'].forEach((act,i)=>{
+        button(act,[[144,326,92,32],[246,326,92,32],[348,326,106,32],[465,326,106,32],[583,326,153,32]][i],
+          ['Listen to parent A','Listen to parent B','Cross parents','Mutate selected genome','Save genome and sound settings'][i])
+      })
+      button('lab',[20,321,117,43],'Genome editor')
+      button('mutate',[672,5,78,32],'Mutate')
+      if(u.parent)flip(48,50)
+      text(47,'SEED '+String(u.seed).padStart(5,'0'),'start')
+      redraw.push(()=>text(28,'SPECTRAL BODY / '+(u.preview?'CHILD '+u.child.seed:'GENOME A × B'),'start'))
+      const body=layer(29)
+      const lines=[...body.querySelectorAll('path')].filter(el=>el.style.stroke&&el.getAttribute('d').length>800)
+      const bars=body.querySelectorAll('rect[width="3"]')
+      const brighten=panel.meter
+      panel.meter=(level,data)=>{
+        brighten(level)
+        const m=data?.morph??p.morph
+        const [a,b]=u.preview?[u.child,u.child]:u.genomes
+        const harmonic=i=>a.spectrum[i]*(1-m)+b.spectrum[i]*m
+        lines.forEach((el,i)=>{
+          const scale=1+Math.min(.28,level*.55)+.6*harmonic(i+1)-.04
+          el.setAttribute('transform','translate(364 0) scale('+scale+' 1) translate(-364 0)')
+        })
+        bars.forEach((el,i)=>{
+          const h=2+Math.min(34,Math.sqrt(harmonic(Math.floor(i*32/bars.length)))*(25+level*40))
+          el.setAttribute('height',h);el.setAttribute('y',296-h)
+        })
+        text(26,'POLY / '+(data?.voices||0)+' OF 8')
+      }
+      redraw.push(()=>panel.meter(0))
+      break
+    }
     case 'orbital-k01':
       ;['tune','decay','sweep','click'].forEach((key,i)=>{
         const x=387.5+94*i

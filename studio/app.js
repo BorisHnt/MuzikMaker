@@ -1,5 +1,7 @@
-import { demo, validate, drums, track, patterns, modules, makeModule, emptyStep } from './project.js'
+import { demo, validate, instruments, isSynth, synths, track, patterns, modules, makeModule, emptyStep, uid } from './project.js'
 import { views, format } from './views.js'
+import { keys, root, newNote, putNote, editRoll } from './piano.js'
+import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
 import { Audio } from './audio.js'
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
@@ -8,7 +10,7 @@ const main = $('main'), dialog = $('dialog')
 const key = 'muzikmaker.v1'
 const audio = new Audio()
 let p = demo(), playing=false, armed=false, position=0, timer
-const ui = {view:'sequencer',row:1,step:12,slot:0,open:new Set()}
+const ui = {view:'sequencer',row:1,step:12,slot:0,open:new Set(),tool:'draw',octaves:{}}
 const undo=[], redo=[]
 let last, badSave=false
 try {
@@ -51,12 +53,14 @@ function commit(redraw=true,remember=true) {
 
 function history(from,to) {
   if(!from.length) return
+  stopChord()
   to.push(last)
   p=JSON.parse(from.pop())
   commit(true,false)
 }
 
 function navigate(view) {
+  stopChord()
   ui.view=view
   render()
   window.scrollTo(0,0)
@@ -72,6 +76,7 @@ function render() {
   $('nav').innerHTML=Object.keys(views).map(view=>`<button data-view="${view}" aria-current="${view===ui.view}">${view}</button>`).join('')
   const x = $('.scroll')?.scrollLeft || 0
   main.innerHTML=views[ui.view](p,ui)
+  lightKeys()
   if($('.scroll')) $('.scroll').scrollLeft=x
   if(ui.view==='rack') mountRack(main,p).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
@@ -82,6 +87,11 @@ function showPosition() {
   const beat = p.division/4, index=Math.floor(position)
   const bar=String(Math.floor(index/(4*beat))+1).padStart(2,'0')
   $('#clock').value=bar+'.'+(Math.floor(index/beat)%4+1)+'.'+(index%beat+1)
+  const cursor=$('#cursor')
+  if(cursor) {
+    cursor.hidden=!playing
+    cursor.style.left=(position%p.length)*100/p.length+'%'
+  }
   const selector=ui.view==='sequencer'?'[data-col="'+index%p.length+'"]':
     ui.view==='arranger'&&p.song?'[data-slot="'+Math.floor(index/p.length)%p.tracks[0].clips.length+'"]':null
   const current=playing&&selector ? main.querySelector(selector) : null
@@ -113,7 +123,7 @@ async function activate() {
 function transport(play,reset=false) {
   playing=play
   if(reset) {
-    position=0; armed=false
+    releaseKeys(); position=0; armed=false
     meterRack(main,{levels:{}})
     main.querySelectorAll('meter').forEach(el=>el.value=0)
   }
@@ -128,9 +138,65 @@ async function togglePlay() {
   else if(await activate()) transport(true)
 }
 
+const held=new Map()
+function lightKeys() {
+  main.querySelectorAll('[data-pitch]').forEach(el=>{
+    const t=p.tracks[rowIndex(el)]
+    el.classList.toggle('held',[...held.values()].some(v=>v.track===t.id && v.note===+el.dataset.pitch))
+  })
+}
+async function press(t,note,key,record=true) {
+  if(held.has(key))return
+  const voice={track:t.id,note,id:uid()}
+  held.set(key,voice)
+  lightKeys()
+  if(record && armed && playing) {
+    voice.record={position,pattern:p.pattern}
+  }
+  if(!await activate()) {held.delete(key);lightKeys();return}
+  if(held.get(key)!==voice)return
+  audio.send({live:{track:t.id,event:{type:'noteOn',note,id:voice.id,velocity:.8}}})
+}
+function release(key) {
+  const voice=held.get(key)
+  if(!voice)return
+  held.delete(key)
+  audio.send({live:{track:voice.track,event:{type:'noteOff',id:voice.id}}})
+  lightKeys()
+  const t=p.tracks.find(t=>t.id===voice.track)
+  if(t && voice.record) {
+    const start=Math.round(voice.record.position)%p.length
+    const length=Math.max(1,Math.min(p.length,Math.round(position-voice.record.position)))
+    const note=newNote(start,voice.note,length)
+    if(!putNote(t.patterns[voice.record.pattern],note))return notify('Maximum 256 notes')
+    ui.note=note.id
+    commit()
+  }
+}
+const chord=[0,7,10,15,26]
+function stopChord() {
+  if(!ui.chord)return
+  ui.chord=null
+  chord.forEach(n=>release('chord'+n))
+  main.querySelectorAll('[data-act=chord]').forEach(el=>el.setAttribute('aria-pressed','false'))
+}
+function releaseKeys() {stopChord();for(const k of held.keys())release(k)}
+function preview(t,note) {
+  const key=uid()
+  press(t,note,key,false)
+  setTimeout(()=>release(key),t.genomes?1600:300)
+}
+window.addEventListener('blur',releaseKeys)
+window.addEventListener('keyup',e=>release(e.code))
 async function tap(r) {
   const t=p.tracks[r]
-  if(!t || !await activate()) return
+  if(!t)return
+  if(isSynth(t)){
+    ui.row=r
+    preview(t,root(t,ui))
+    return
+  }
+  if(!await activate())return
   audio.send({tap:t.id})
   if(armed && playing) {
     ui.row=r
@@ -138,7 +204,7 @@ async function tap(r) {
     t.patterns[p.pattern][ui.step].on=true
     commit()
   }
-  main.querySelector('[data-row="'+r+'"] [data-act=tap]')?.animate([{background:drums[t.type][1],color:'#121617'},{}],180)
+  main.querySelector('[data-row="'+r+'"] [data-act=tap]')?.animate([{background:instruments[t.type][1],color:'#121617'},{}],180)
 }
 $('#audio').onclick=activate
 $('#play').onclick=togglePlay
@@ -149,7 +215,7 @@ $('#record').onclick=async()=>{
   if(armed) {
     p.song=false
     commit()
-    notify('Recording pattern '+patterns[p.pattern]+' · Tap a drum or press 1–9')
+    notify('Recording pattern '+patterns[p.pattern]+' · Play keys or tap drums')
   }
   transport(armed||playing)
 }
@@ -189,10 +255,37 @@ function selectStep(el,toggle) {
   main.querySelector('[data-row="'+ui.row+'"] [data-step="'+ui.step+'"]').focus({preventScroll:true})
 }
 main.oncontextmenu=e=>{
+  const note=e.target.closest('[data-event]')
+  if(note){
+    e.preventDefault()
+    const t=p.tracks[ui.row]
+    t.patterns[p.pattern]=t.patterns[p.pattern].filter(n=>n.id!==note.dataset.event)
+    commit();return
+  }
   const module=e.target.closest('.module')
   if(module) {e.preventDefault();module.querySelector('.more').click();return}
   const pad=e.target.closest('[data-step]')
   if(pad) {e.preventDefault(); selectStep(pad,false)}
+}
+main.onpointerdown=e=>{
+  if(e.button!==0)return
+  const r=rowIndex(e.target),t=p.tracks[r]
+  if(!t || !isSynth(t))return
+  if(ui.view==='rack')ui.row=r
+  const key=e.target.closest('[data-pitch]')
+  if(key) {
+    e.preventDefault()
+    const id=uid()
+    press(t,+key.dataset.pitch,id)
+    const end=ev=>{
+      if(ev.pointerId!==e.pointerId)return
+      window.removeEventListener('pointerup',end)
+      window.removeEventListener('pointercancel',end)
+      release(id)
+    }
+    window.addEventListener('pointerup',end)
+    window.addEventListener('pointercancel',end)
+  } else editRoll(e,p,ui,(t,note)=>{if(!playing)preview(t,note)},commit,notify)
 }
 main.onclick=e=>{
   const el=e.target.closest('button')
@@ -201,12 +294,70 @@ main.onclick=e=>{
   const r=rowIndex(el), index=fxIndex(el)
   const t=p.tracks[r], fx=t?.fx[index]
   const list=fx?t.fx:p.tracks, i=fx?index:r
-  const s=t?.patterns[p.pattern][ui.step]
+  const listNotes=t?.patterns[p.pattern]
+  const selected=listNotes?.find(s=>s.id===ui.note)
+  const s=listNotes?.[ui.step]
+  if(el.hasAttribute('data-pitch'))return
   if(step!==undefined) return selectStep(el,!e.shiftKey)
   if(pattern!==undefined) {p.pattern=Number(pattern); p.song=false}
   if(clip!==undefined) { ui.slot=Number(clip); ui.row=r; if(t.clips[ui.slot]<0)t.clips[ui.slot]=p.pattern }
   if(assign!==undefined) t.clips[ui.slot]=Number(assign)
   switch(act) {
+    case 'piano': ui.row=r; return navigate('sequencer')
+    case 'drums': ui.row=p.tracks.findIndex(t=>!isSynth(t)); break
+    case 'lower': case 'higher': ui.octaves[t.id]=root(t,ui)+(act==='lower'?-12:12); break
+    case 'select': case 'draw': case 'glide': ui.tool=act;break
+    case 'delete': listNotes.splice(listNotes.indexOf(selected),1);break
+    case 'duplicate': {
+      let start=selected.start+selected.duration
+      while(start<p.length && listNotes.some(s=>s.start===start && s.note===selected.note))start++
+      if(start>=p.length)return notify('No space after this note')
+      const copy={...selected,id:uid(),start}
+      if(!putNote(listNotes,copy))return notify('Maximum 256 notes')
+      ui.note=copy.id;break
+    }
+    case 'noteSlide': selected.slide=!selected.slide;break
+    case 'noteAccent': selected.accent=!selected.accent;break
+    case 'clearRow': t.patterns[p.pattern]=[];break
+    case 'chord': {
+      const wasPlaying=ui.chord===t.id
+      stopChord()
+      if(!wasPlaying) {
+        ui.chord=t.id
+        chord.forEach(n=>press(t,n+Math.min(root(t,ui),84),'chord'+n,false))
+        el.setAttribute('aria-pressed','true')
+      }
+      return
+    }
+    case 'lab': ui.lab=ui.lab===t.id?null:t.id;break
+    case 'engine': {
+      ui.levels??=new Map()
+      const k=el.dataset.key
+      const key=t.id+':'+k
+      if(t.params[k]) {
+        ui.levels.set(key,t.params[k])
+        t.params[k]=0
+      } else t.params[k]=ui.levels.get(key)||modules.get(t.type).preset[k]||.35
+      break
+    }
+    case 'parentA': case 'parentB': case 'cross': case 'mutate': case 'generate': case 'keepA': case 'keepB': case 'child':
+      genetics(t,act)
+      if(t.preview)ui.lab=t.id
+      break
+    case 'saveGenome': return download(saveGenome(t),'Morphogen-'+currentGenome(t).seed+'.json','application/json')
+    case 'loadGenome': {
+      const input=document.createElement('input')
+      input.type='file';input.accept='.json'
+      input.onchange=async()=>{
+        try {
+          const file=input.files[0]
+          if(file.size>50000)throw Error()
+          loadGenome(t,JSON.parse(await file.text()))
+          commit()
+        }catch{notify('Invalid Morphogen patch')}
+      }
+      input.click();return
+    }
     case 'tools': ui.tools=ui.tools===(fx||t).id ? null : (fx||t).id; break
     case 'switch': {
       const {key,value}=el.dataset
@@ -219,14 +370,17 @@ main.onclick=e=>{
     case 'toggle': s.on=!s.on; break
     case 'accent': s.accent=!s.accent; s.on=true; break
     case 'mode': p.song=!p.song; if(p.song) {armed=false;transport(playing)} break
-    case 'clear': for(const row of p.tracks) row.patterns[p.pattern]=Array.from({length:32},emptyStep); break
+    case 'clear': for(const row of p.tracks) row.patterns[p.pattern]=isSynth(row)?[]:Array.from({length:32},emptyStep); break
     case 'copy': return choose('Copy pattern to',patterns.map((a,i)=>[i,'Pattern '+a]).filter(([i])=>i!==p.pattern),i=>{
-      for(const row of p.tracks) row.patterns[i]=structuredClone(row.patterns[p.pattern])
+      for(const row of p.tracks) {
+        row.patterns[i]=structuredClone(row.patterns[p.pattern])
+        if(isSynth(row))for(const n of row.patterns[i])n.id=uid()
+      }
       p.pattern=i
     })
     case 'add':
       if(p.tracks.length>=16) return notify('Maximum 16 tracks')
-      return choose('Add drum',Object.keys(drums).map(id=>[id,drums[id][0]+' / '+modules.get(id).name]),id=>{
+      return choose('Add instrument',Object.keys(instruments).map(id=>[id,(synths[id]?'Synth':'Drum')+' / '+modules.get(id).name]),id=>{
         p.tracks.push(track(id,p.tracks[0].clips.length))
         ui.row=p.tracks.length-1
         requestAnimationFrame(()=>main.querySelector('[data-row="'+ui.row+'"]')?.scrollIntoView({block:'nearest'}))
@@ -243,6 +397,7 @@ main.onclick=e=>{
     case 'rename': t.name=prompt('Track name',t.name)?.trim().slice(0,24)||t.name; break
     case 'remove':
       if(!fx && list.length===1)return notify('Keep at least one instrument')
+      if(!fx && ui.chord===t.id)stopChord()
       list.splice(i,1)
       if(!fx) for(const row of p.tracks) row.fx=row.fx.filter(f=>f.source!==t.id)
       break
@@ -273,11 +428,11 @@ function setSlider(el) {
   const r=rowIndex(el), t=p.tracks[r], u=t?.fx[fxIndex(el)]||t
   const {param,mix}=el.dataset, value=Number(el.value)
   if(param) {
+    if(param==='morph' && u.preview)u.preview=false
     const spec=modules.get(u.type).parameters[param]
     u.params[param]=value
     const module=el.closest('.module')
-    const extra=module.querySelector('.params [data-param="'+param+'"]')
-    if(extra) {
+    for(const extra of module.querySelectorAll('.params [data-param="'+param+'"],.genes [data-param="'+param+'"]')) {
       extra.value=value
       if(extra.nextElementSibling)extra.nextElementSibling.textContent=format(value,spec)
     }
@@ -289,10 +444,31 @@ function setSlider(el) {
   }
   audio.send({project:p})
 }
-main.oninput=e=>{ if(e.target.type==='range') setSlider(e.target) }
+main.oninput=e=>{
+  const el=e.target
+  if(el.type!=='range')return
+  const t=p.tracks[rowIndex(el)]
+  const {velocity,partial,gene}=el.dataset
+  if(velocity) {
+    t.patterns[p.pattern].find(n=>n.id===velocity).velocity=+el.value
+    ui.note=velocity
+    el.style.setProperty('--v',el.value/1.27+'%')
+  } else if(partial!==undefined || gene) {
+    const genome=currentGenome(t)
+    if(gene){
+      genome[gene]=+el.value
+      el.nextElementSibling.textContent=(+el.value).toFixed(2)
+    }else{
+      genome.spectrum[+partial]=+el.value
+      el.style.setProperty('--v',100*el.value+'%')
+    }
+    refreshPanel(el.closest('.module'))
+    audio.send({project:p})
+  } else setSlider(el)
+}
 main.ondblclick=e=>{
   const el=e.target
-  if(el.type!=='range') return
+  if(el.type!=='range'||!el.matches('[data-mix],[data-param]')) return
   const t=p.tracks[rowIndex(el)], u=t?.fx[fxIndex(el)]||t
   el.value=el.dataset.param ? modules.get(u.type).preset[el.dataset.param] : t?0:-3
   setSlider(el); commit(false)
@@ -300,6 +476,19 @@ main.ondblclick=e=>{
 main.onchange=e=>{
   const el=e.target, {prop,note,param,source}=el.dataset
   const val=Math.max(Number(el.min||0),Math.min(Number(el.max||Infinity),Math.round(Number(el.value))))
+  const t=p.tracks[rowIndex(el)]
+  if(el.hasAttribute('data-pad')) {
+    if(el.value!=='')applyPad(t,+el.value)
+    commit();return
+  }
+  if(el.hasAttribute('data-seed')) {t.seed=val;commit();return}
+  if(el.dataset.field) {
+    const s=t.patterns[p.pattern].find(n=>n.id===ui.note)
+    s[el.dataset.field]=Math.max(+el.min,Math.min(+el.max,+el.value))
+    commit();return
+  }
+  if(el.dataset.velocity || param==='morph'){commit();return}
+  if(el.dataset.gene || el.hasAttribute('data-partial')) {commit(false);return}
   if(prop) p[prop]=val
   if(note) p.tracks[ui.row].patterns[p.pattern][ui.step][note]=val
   if(source!==undefined) {
@@ -320,13 +509,22 @@ main.onchange=e=>{
   commit(prop==='length'||prop==='division')
 }
 document.addEventListener('keydown',e=>{
-  if(dialog.open||['INPUT','SELECT'].includes(e.target.tagName)||e.repeat) return
+  if(dialog.open||e.repeat)return
+  if(e.key==='Escape'){transport(false,true);return}
+  if(e.target.type==='number'||e.target.tagName==='SELECT')return
   if(e.ctrlKey||e.metaKey) {
     if(e.key.toLowerCase()==='z') {e.preventDefault(); (e.shiftKey?$('#redo'):$('#undo')).click()}
     return
   }
+  const t=p.tracks[ui.row]
+  const keyIndex=keys.indexOf(e.key.toLowerCase()) // Follow the letters printed on AZERTY and QWERTY keyboards.
+  if(isSynth(t)&&['sequencer','rack'].includes(ui.view)&&keyIndex>=0 && root(t,ui)+keyIndex<=119 && !e.altKey) {
+    e.preventDefault()
+    press(t,root(t,ui)+keyIndex,e.code)
+    return
+  }
+  if(e.key==='Delete' && $('.note-details [data-act=delete]'))$('.note-details [data-act=delete]').click()
   if(e.code==='Space'){e.preventDefault();togglePlay()}
-  if(e.key==='Escape') transport(false,true)
   if(/^[1-9]$/.test(e.key)) tap(Number(e.key)-1)
 })
 
@@ -343,7 +541,7 @@ $('#file').onchange=async e=>{
   const file=e.target.files[0]
   if(!file) return
   try {
-    if(file.size>2000000) throw Error()
+    if(file.size>5000000) throw Error()
     const next=validate(JSON.parse(await file.text()))
     transport(false,true)
     p=next; commit()

@@ -112,6 +112,40 @@ function quantize(u,g) {
 export function paintPlot(panel,u,layer,bpm) {
   const p=u.params,g=layer(8)
   switch(u.type){
+    case 'pulse-b1': {
+      const wave=t=>[Math.sin(TAU*t),2*t-1,t<.5?1:-1,1-4*Math.abs(.5-t)][p.shape]
+      plot(traces(g)[0],curve(27,266,t=>105+19*wave(t*4%1)*(1-p.envelope*t*.75),265))
+      break
+    }
+    case 'elev-a3': {
+      const center=clamp(Math.log(p.cutoff/20)/Math.log(8000/20),.05,.95)
+      const peak=23*Math.sqrt(p.resonance/14)
+      const y=t=>101-peak*Math.exp(-((t-center)**2)*180)+Math.min(69,160*Math.max(0,t-center))
+      plot(traces(g)[0],curve(23,317,y))
+      const marker=g.querySelector('path[stroke-dasharray]').parentElement.nextElementSibling.querySelector('path')
+      const x=23+317*center
+      plot(marker,'M'+x+',73V171')
+      dot(g.querySelector('ellipse'),x,y(center))
+      break
+    }
+    case 'atlas-s2': {
+      const paths=g.querySelectorAll('path[style*="stroke:"]')
+      const x=303+150*place(p.cutoff)
+      plot(paths[paths.length-2],`M295,99H${x-6}L${x},${99-p.resonance}L466,128`)
+      const a=535+54*Math.sqrt(p.attack/3), d=a+10+40*Math.sqrt(p.decay/4)
+      const sustain=129-39*p.sustain
+      plot(paths[paths.length-1],`M530,129L${a},90L${d},${sustain}H${696-48*Math.sqrt(p.release/5)}L705,129`)
+      break
+    }
+    case 'nexus-f4': {
+      const waves=g.querySelectorAll('path[style*="stroke-width: 1.5"]')
+      waves.forEach((path,i)=>{
+        const op=[2,3,4,1][i]
+        const x=[75.6,177,278.4,177][i],y=i===3?193:105
+        plot(path,curve(x,30,t=>y-(2+6*Math.min(1,p['index'+op]))*Math.sin(t*TAU*p['ratio'+op]),96))
+      })
+      break
+    }
     case 'orbital-k01': preview(u,layer(7),30,132,290,36,clamp(p.decay*3,.16,.55)); break
     case 'nightform-sn4': preview(u,layer(12),28,202,280,6,.45);break
     case 'elev-cl4': {

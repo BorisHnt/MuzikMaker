@@ -1,4 +1,4 @@
-import { catalog } from '../dsp/src/index.js'
+import { catalog, createGenome } from '../dsp/src/index.js'
 
 export const modules = new Map(catalog.map(m => [m.id, m]))
 export const drums = {
@@ -10,13 +10,23 @@ export const drums = {
   'aureole-c9': ['Cymbal', '#8ccfe3', [0,8]]
 }
 
+export const synths = {
+  'pulse-b1':['Bassline','#a9c89a',36],
+  'elev-a3':['Acid','#ddef61',48],
+  'nexus-f4':['FM','#e89645',60],
+  'atlas-s2':['Poly','#df9bc9',60],
+  'morphogen-bz':['Genome','#70d7cd',48]
+}
+export const instruments = {...drums,...synths}
+export const isSynth = t => Object.hasOwn(synths,t.type)
 export const uid = () => crypto.randomUUID()
 export const makeModule = type => ({ id: uid(), type, params: {...modules.get(type).preset} })
 export const emptyStep = () => ({on:false, velocity:96, probability:100, timing:0, ratchet:1, accent:false})
 export const patterns = ['A','B','C','D']
 export function track(type, bars) {
-  return {...makeModule(type), name:drums[type][0], mute:false, solo:false, gain:0, pan:0, fx:[],
-    clips:Array(bars).fill(0), patterns:patterns.map(() => Array.from({length:32}, emptyStep))}
+  const extra=type==='morphogen-bz'?{genomes:[createGenome(73),createGenome(991)],parent:0,preview:false,child:null,seed:4218}:{}
+  return {...makeModule(type), ...extra, name:instruments[type][0], mute:false, solo:false, gain:0, pan:0, fx:[],
+    clips:Array(bars).fill(0), patterns:patterns.map(() => synths[type]?[]:Array.from({length:32}, emptyStep))}
 }
 
 export function demo() {
@@ -71,7 +81,7 @@ export function validate(p) {
   int(bars,1,64)
   for(const t of p.tracks) {
     unit(t,'instrument')
-    check(Object.hasOwn(drums,t.type) && typeof t.name==='string' && t.name.trim() && t.name.length<=24)
+    check(Object.hasOwn(instruments,t.type) && typeof t.name==='string' && t.name.trim() && t.name.length<=24)
     range(t.gain,-60,6); range(t.pan,-1,1); flag(t.solo); flag(t.mute)
     check(Array.isArray(t.fx) && t.fx.length<=8)
     for(const f of t.fx) {
@@ -82,7 +92,34 @@ export function validate(p) {
     check(Array.isArray(t.clips) && t.clips.length===bars)
     for(const c of t.clips) int(c,-1,3)
     check(Array.isArray(t.patterns) && t.patterns.length===4)
+    if(t.type!=='morphogen-bz') check(t.genomes===undefined)
+    if(t.type==='morphogen-bz') {
+      flag(t.preview); check(!t.preview || t.child)
+      int(t.parent,0,1); int(t.seed,1,4294967295)
+      check(Array.isArray(t.genomes) && t.genomes.length===2)
+      for(const g of t.child===null?t.genomes:[...t.genomes,t.child]) {
+        check(g.version===1 && Array.isArray(g.spectrum) && g.spectrum.length===32)
+        int(g.seed,0,4294967295)
+        for(const v of g.spectrum)range(v,0,1)
+        range(g.ratio,.25,12); range(g.index,0,8); range(g.grainPitch,.25,4)
+      }
+    }
     for(const a of t.patterns) {
+      if(isSynth(t)) {
+        check(Array.isArray(a) && a.length<=256)
+        const positions=new Set()
+        for(const s of a) {
+          check(typeof s.id==='string' && /^[a-z0-9-]{1,64}$/i.test(s.id) && !ids.has(s.id))
+          ids.add(s.id)
+          int(s.start,0,31); int(s.note,12,119); int(s.duration,1,32)
+          int(s.velocity,1,127); flag(s.accent); flag(s.slide)
+          range(s.detune,-1,1)
+          const key=s.start*128+s.note
+          check(!positions.has(key))
+          positions.add(key)
+        }
+        continue
+      }
       check(Array.isArray(a) && a.length===32)
       for(const s of a) {
         flag(s.on); flag(s.accent); int(s.velocity,1,127); int(s.probability,0,100)

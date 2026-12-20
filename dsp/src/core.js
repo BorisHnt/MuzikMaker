@@ -124,23 +124,23 @@ export class Module {
     this.peak=peak;return true;
   }
 }
-function makeVoice(){return {active:false,id:null,note:60,target:60,glide:0,glideTotal:0,glideStart:60,velocity:1,t:0,phase:new Float64Array(48),data:new Float64Array(96),f1:new Biquad(),f2:new Biquad(),low:new OnePole(),high:new OnePole(),env:new ADSR(),fenv:new ADSR(),lastL:0,lastR:0,fadeL:0,fadeR:0,fade:0,choke:0,chokeTotal:0,level:0};}
+function makeVoice(){return {active:false,pan:0,id:null,note:60,target:60,glide:0,glideTotal:0,glideStart:60,velocity:1,t:0,phase:new Float64Array(48),data:new Float64Array(96),f1:new Biquad(),f2:new Biquad(),low:new OnePole(),high:new OnePole(),env:new ADSR(),fenv:new ADSR(),lastL:0,lastR:0,fadeL:0,fadeR:0,fade:0,choke:0,chokeTotal:0,level:0};}
 export class VoiceEngine extends Module {
   constructor(id,schema,poly=8){super(id,'instrument',{...schema,...INST});this.poly=poly;}
   allocate(){this.voices=Array.from({length:this.poly},()=>makeVoice());this.voiceAllocate();this.tailFrames=Math.ceil((this.schema.release?.max??0)*this.fs);}
   voiceAllocate(){}
   resetState(){for(const v of this.voices){v.active=false;v.id=null;v.fade=0;v.level=0;v.lastL=v.lastR=0;}this.voiceReset();}
   voiceReset(){}
-  startVoice(v,e){const oldL=v.active?v.lastL:0,oldR=v.active?v.lastR:0;v.active=true;v.id=e.id??e.note??60;v.note=v.target=clamp(Number.isFinite(e.note)?e.note:60,-24,156);v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);v.t=0;v.glide=v.glideTotal=0;v.choke=v.chokeTotal=0;v.phase.fill(0);v.data.fill(0);v.f1.reset();v.f2.reset();v.low.reset();v.high.reset();v.env.reset();v.fenv.reset();v.env.on();v.fenv.on();v.fadeL=oldL;v.fadeR=oldR;v.fade=(oldL!==0||oldR!==0)?Math.round(.003*this.fs):0;v.lastL=v.lastR=0;v.level=0;this.setup(v,e);}
+  startVoice(v,e){const oldL=v.active?v.lastL:0,oldR=v.active?v.lastR:0;v.active=true;v.pan=0;v.id=e.id??e.note??60;v.note=v.target=clamp(Number.isFinite(e.note)?e.note:60,-24,156);v.velocity=clamp(Number.isFinite(e.velocity)?e.velocity:1,0,1);v.t=0;v.glide=v.glideTotal=0;v.choke=v.chokeTotal=0;v.phase.fill(0);v.data.fill(0);v.f1.reset();v.f2.reset();v.low.reset();v.high.reset();v.env.reset();v.fenv.reset();v.env.on();v.fenv.on();v.fadeL=oldL;v.fadeR=oldR;v.fade=(oldL!==0||oldR!==0)?Math.round(.003*this.fs):0;v.lastL=v.lastR=0;v.level=0;this.setup(v,e);}
   setup(v,e){}
-  noteOn(e){let v=this.voices.find(x=>!x.active);if(!v){v=this.voices[0];for(let i=1;i<this.voices.length;i++){const q=this.voices[i];if(q.level<v.level)v=q;}}this.startVoice(v,e);}
+  noteOn(e){let v=this.voices.find(x=>!x.active);if(!v){v=this.voices[0];for(let i=1;i<this.voices.length;i++){const q=this.voices[i];if((q.t>0 && v.t===0) || (q.t>0 && q.level<v.level))v=q;}}this.startVoice(v,e);}
   noteOff(e){for(const v of this.voices)if(v.active&&v.id===(e.id??e.note??60)){v.env.off();v.fenv.off();}}
   glideVoice(v,note,seconds){v.glideStart=v.note;v.target=clamp(note,-24,156);v.glide=v.glideTotal=Math.max(0,Math.round(seconds*this.fs));if(!v.glide)v.note=v.target;}
   onEvent(e){if(e.type==='noteOn'||e.type==='trigger')this.noteOn(e);else if(e.type==='noteOff')this.noteOff(e);else if(e.type==='glide'&&Number.isFinite(e.note)){for(const v of this.voices)if(v.active&&v.id===e.id)this.glideVoice(v,e.note,clamp(Number.isFinite(e.seconds)?e.seconds:.055,0,30));}else if(e.type==='allNotesOff'){for(const v of this.voices){v.env.off();v.fenv.off();}}else super.onEvent(e);}
   voice(v){return 0;}
   tick(){let l=0,r=0;for(const v of this.voices){if(!v.active)continue;if(v.glide>0){v.note=lerp(v.glideStart,v.target,smoothstep(1-(--v.glide)/v.glideTotal));}
     let s=this.voice(v);let a=1;if(v.choke){a=v.choke/v.chokeTotal;if(!--v.choke)v.active=false;}
-    let x=s*a*v.velocity,y=x;if(v.fade){const f=v.fade/Math.max(1,Math.round(.003*this.fs));x=x*(1-f)+v.fadeL*f;y=y*(1-f)+v.fadeR*f;v.fade--;}
+    const mono=s*a*v.velocity;let x=mono*(1-v.pan),y=mono*(1+v.pan);if(v.fade){const f=v.fade/Math.max(1,Math.round(.003*this.fs));x=x*(1-f)+v.fadeL*f;y=y*(1-f)+v.fadeR*f;v.fade--;}
     v.lastL=x;v.lastR=y;v.level=Math.max(Math.abs(x),v.level*.998);l+=x;r+=y;v.t+=1/this.fs;
   }const g=db(this.p.level);this.l=l*g;this.r=r*g;}
   phase(v,index,f){const p=v.phase[index];v.phase[index]=wrap(p+clamp(f,0,this.fs*.45)/this.fs);return p;}
