@@ -6,8 +6,11 @@ class Studio extends AudioWorkletProcessor {
     this.engine = new Engine(sampleRate)
     this.next = 0
     this.awake = false
+    this.spectralFrame = false
+    this.rackMeters = false
     this.port.onmessage = ({data}) => {
       if(data.project) this.engine.update(data.project)
+      if(data.rackMeters!==undefined)this.rackMeters=data.rackMeters
       if(data.seek!==undefined)this.engine.seek(data.seek)
       if(data.play !== undefined) this.playing = data.play
       if(data.reset) {
@@ -31,9 +34,16 @@ class Studio extends AudioWorkletProcessor {
     if(currentFrame>=this.next) {
       this.next = currentFrame+sampleRate/40
       const levels = {}, effects = {}
+      this.spectralFrame=!this.spectralFrame
       for(const [id,row] of e.tracks) {
         levels[id] = row.peak
         for(const [key,dsp] of row.units) {
+          if(this.rackMeters&&dsp.id==='nexus-f4'&&dsp.p.schemaVersion===2) {
+            const voices=dsp.voices.reduce((n,v)=>n+Number(v.active),0)
+            const scope=dsp.scope
+            const spectrum=this.spectralFrame?Array.from(scope,(_,i)=>scope[(dsp.scopeAt+i)%scope.length]):null
+            effects[key]={voices,peak:dsp.peak,rate:sampleRate,spectrum}
+          }
           if(dsp.id==='atlas-s2'&&dsp.p.schemaVersion===2) {
             const voices=dsp.voices.reduce((n,v)=>n+Number(v.active),0)
             const trace=dsp.motionTrace

@@ -49,6 +49,8 @@ export const operations = [
   op('remove_track',{track},['track']),
   op('edit_effect',{track,effect:str('Effect UUID or alias'),index:int('Final position in chain'),source:track,remove:bool},['track','effect']),
   op('remove_automation',{id:str('Automation lane UUID')},['id']),
+  op('set_nexus_preset',{track,preset:str('Nexus F-4 preset name from list_modules')},['track','preset']),
+  op('set_nexus_algorithm',{track,algorithm:{type:'integer',minimum:1,maximum:12,description:'Nexus algorithm ID from list_modules'}},['track','algorithm']),
   op('set_atlas_preset',{track,preset:str('Atlas S-2 preset name from list_modules')},['track','preset']),
   op('atlas_scene',{track,scene:{type:'integer',minimum:0,maximum:3,description:'A/Silk, B/Air, C/Dusk, D/Warm'},action:{enum:['store','recall']}},['track','scene','action']),
   op('set_pulse_preset',{track,preset:str('Pulse B-1 preset name from list_modules')},['track','preset']),

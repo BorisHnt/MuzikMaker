@@ -1,0 +1,81 @@
+.nexus-face {
+  --nexus-ink:#e0e1ed;
+  --nexus-dim:#a2a7bf;
+  --nexus-blue:#829eff;
+  --nexus-green:#75e8be;
+  --nexus-pink:#ff7f9e;
+  --nexus-line:#35394b;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:10px;
+  color:var(--nexus-ink);background:#0b0d13
+}
+.nexus-face .nexus-head {
+  grid-column:1/-1;display:grid;grid-template-columns:1.55fr 1.7fr .55fr .75fr;
+  align-items:center;gap:8px;padding:4px 0 10px;background:none;border-radius:0;border-bottom:1px solid var(--nexus-line)
+}
+.nexus-brand {display:flex;align-items:center;gap:8px}
+.nexus-brand img {width:37px;height:31px;filter:grayscale(1) brightness(1.7)}
+.nexus-brand h2 {font:400 33px/.97 Plex,monospace;text-transform:uppercase;letter-spacing:.2em;color:#e0e1ef}
+.nexus-brand small,.nexus-readout small,.nexus-preset span {color:var(--nexus-dim);font-size:9px;text-transform:uppercase}
+.nexus-preset,.nexus-readout {padding:5px 7px;min-height:44px;background:#11141d;border:1px solid var(--nexus-line)}
+.nexus-preset span{display:block;color:var(--nexus-green)}
+.nexus-face .nexus-preset select{width:100%;padding:0 2px;background:none;border:0;color:var(--nexus-ink);font:13px Plex}
+.nexus-readout output{display:block;font:12px Plex,monospace}
+.nexus-readout meter{width:100%;height:13px;accent-color:var(--nexus-green)}
+.nexus-section {grid-column:span 2;min-width:0;background:#11141d;border:1px solid var(--nexus-line);border-top-color:var(--nexus-blue);padding:8px}
+.nexus-section h3{display:flex;gap:4px;justify-content:space-between;font:600 11px Plex;margin:0 0 7px;color:var(--nexus-blue)}
+.nexus-section h3 span{color:var(--nexus-dim);font:9px Plex;white-space:nowrap;text-transform:uppercase}
+.nexus-section.nexus-spectrum {border-top-color:var(--nexus-green)}
+.nexus-spectrum h3{color:var(--nexus-green)}
+.nexus-section.nexus-shaper {border-top-color:var(--nexus-pink)}
+.nexus-shaper h3{color:var(--nexus-pink)}
+.nexus-section.nexus-op{grid-column:span 1;border-top-color:var(--op-color);--nexus-blue:var(--op-color)}
+.nexus-op:nth-of-type(3){--op-color:#829eff}
+.nexus-op:nth-of-type(4){--op-color:#7aebc2}
+.nexus-op:nth-of-type(5){--op-color:#e1e3ef}
+.nexus-op:nth-of-type(6){--op-color:#ff7a9e}
+.nexus-section.nexus-wide {grid-column:1/-1}
+.nexus-face button,.nexus-face select{
+  min-height:22px;border:1px solid var(--nexus-line);border-radius:0;
+  background:#0d0f18;color:#c1c4d6;font-size:10px;padding:0 5px
+}
+.nexus-face button[aria-pressed=true]{background:#252b42;border-color:var(--nexus-blue);color:var(--nexus-ink)}
+.nexus-face button.route-active{color:var(--nexus-green)}
+.nexus-face canvas{
+  display:block;width:100%;height:auto;border:1px solid var(--nexus-line);margin:5px 0;
+  background:radial-gradient(circle,#262a3b 1px,transparent 1px) #0c0f17;
+  background-size:9px 9px
+}
+.nexus-algorithm{display:flex;align-items:center;gap:8px;text-transform:uppercase;color:var(--nexus-dim);font-size:9px}
+.nexus-algorithm select{flex:1}
+.nexus-analysis{display:flex;justify-content:space-between;color:var(--nexus-dim);font-size:10px}
+.nexus-analysis output{color:var(--nexus-green)}
+.nexus-switches{display:flex;gap:4px;margin:5px 0}
+.nexus-switches button{flex:1}
+.nexus-controls{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;margin:5px 0}
+.nexus-control,.nexus-select{display:grid;gap:2px;min-width:0;align-content:start}
+.nexus-control span,.nexus-select span,.nexus-face summary{color:var(--nexus-dim);font-size:9px;text-transform:uppercase}
+.nexus-control output{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nexus-select select{width:100%;padding:0 3px}
+.nexus-face .nexus-control input{
+  appearance:none;height:4px;margin:6px 0;
+  background:linear-gradient(to right,var(--nexus-blue) var(--nexus-fill,0%),#2b2f3e var(--nexus-fill,0%))
+}
+.nexus-control input::-webkit-slider-thumb{appearance:none;width:7px;height:11px;background:var(--nexus-pink)}
+.nexus-control input::-moz-range-thumb{width:7px;height:11px;border:0;border-radius:0;background:var(--nexus-pink)}
+.nexus-rotary{justify-items:center;grid-template-rows:29px auto auto;gap:2px}
+.nexus-rotary span{grid-row:2}
+.nexus-dial{grid-row:1;position:relative;width:28px;height:28px;border:1px solid #4f5970;border-radius:50%;background:#141822}
+.nexus-dial::after{
+  content:"";position:absolute;width:2px;height:8px;bottom:50%;left:calc(50% - 1px);
+  border-radius:2px;background:var(--nexus-blue);transform-origin:50% 100%;transform:rotate(var(--nexus-angle))
+}
+.nexus-face .nexus-dial input{position:absolute;inset:0;z-index:1;margin:0;width:100%;height:100%;opacity:0;cursor:ns-resize}
+.nexus-dial:focus-within{outline:1px solid var(--nexus-blue);outline-offset:2px}
+.nexus-face details{border-top:1px solid var(--nexus-line);padding:4px 0}
+.nexus-face summary{cursor:pointer}
+.nexus-matrix{display:grid;grid-template-columns:42px repeat(4,1fr);gap:4px;text-align:center;align-items:center;font-size:10px}
+.nexus-matrix i{height:7px;background:var(--op-color)}
+.nexus-edge-editor{padding-top:7px}
+.nexus-edge-editor strong{color:var(--nexus-blue);font-size:10px}
+.nexus-mod{display:grid;gap:5px;margin:6px 0}
+.nexus-mod>div{display:grid;grid-template-columns:15px 1.1fr 1.35fr .85fr .75fr;gap:3px;align-items:end}

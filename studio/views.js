@@ -1,3 +1,4 @@
+import { nexusLegacy } from '../dsp/src/instruments/nexus-parameters.js'
 import { atlasLegacy } from '../dsp/src/instruments/atlas-parameters.js'
 import { editing, instruments, isSynth, modules } from './project.js'
 import { patternName, patternCount, byId } from './timeline.js'
@@ -77,6 +78,7 @@ function controls(u) {
   return Object.entries(modules.get(u.type).parameters).map(([k,s])=>{
     if(k==='bypass'||k==='bpm'||k==='schemaVersion'||(u.type==='pulse-b1'&&(u.params.schemaVersion===2||!['shape','sub','envelope','cutoff','resonance','attack','decay','sustain','release','glide','legato','drive','level'].includes(k)))) return ''
     if(u.type==='atlas-s2'&&(u.params.schemaVersion===2||k!=='level'&&!Object.hasOwn(atlasLegacy,k)))return ''
+    if(u.type==='nexus-f4'&&(u.params.schemaVersion===2||k!=='level'&&!Object.hasOwn(nexusLegacy,k)))return ''
     const v=u.params[k], title=k.replace(/([A-Z])/g,' $1')
     const step = s.step || Math.pow(10,Math.floor(Math.log10(s.max-s.min))-2)
     const control = s.labels ? `<select data-param="${k}">${options(s.labels.map((_,i)=>s.min+i),v,s.labels)}</select>` :
@@ -114,7 +116,7 @@ function rack(p,ui) {
         <select data-pad aria-label="Pad preset"><option value="">Pad presets</option>${pads.map(([n],i)=>`<option value="${i}">${n}</option>`).join('')}</select>
         <button data-act="lab" aria-pressed="${ui.lab===t.id}">Genome</button>
         <button data-act="chord" title="Toggle a sustained minor ninth chord" aria-pressed="${ui.chord===t.id}">Hold Cm9</button>`:''}
-        ${['pulse-b1','atlas-s2'].includes(t.type)?`<button data-act="instrumentVersion">${t.params.schemaVersion===1?'Open V2':'Legacy'}</button>`:''}
+        ${['pulse-b1','atlas-s2','nexus-f4'].includes(t.type)?`<button data-act="instrumentVersion">${t.params.schemaVersion===1?'Open V2':'Legacy'}</button>`:''}
         ${keyboard(t,ui)}
         </div>${ui.lab===t.id?laboratory(t):''}`:''}
       ${tools?`<div class="rack-tools"><div class="strip">

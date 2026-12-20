@@ -31,6 +31,8 @@ Le schéma des opérations est dans `contract.js`. Toujours récupérer la révi
 
 Pour Pulse B‑1, `list_modules` expose les paramètres et les quatre noms de presets. `set_pulse_preset` charge un preset V2. `set_parameters` règle par exemple `shapeA`, `interactionMode`, `modDepth`, `harmonic3` et les champs `route1Source` à `route8Polarity`. La version de l’instrument se choisit avec `schemaVersion` (1 pour Legacy, 2 pour V2). Les identifiants historiques `shape`, `sub`, `envelope`, `cutoff` et `resonance` gouvernent le moteur Legacy.
 
+Pour Nexus F‑4, `set_nexus_preset` charge un preset V2 et `set_nexus_algorithm` applique un des douze graphes répertoriés par `list_modules`. Modifier les liaisons par lot avec `set_parameters`. Par exemple `edge21Mode` sélectionne le type de modulation de l’opérateur 2 vers l’opérateur 1, `edge21Amount` règle la profondeur et `edge21Delay` distingue liaison instantanée et retour à un échantillon. Les cycles instantanés sont rejetés lors de la validation du lot.
+
 Pour Atlas S‑2, `set_atlas_preset` charge un preset V2 et `atlas_scene` mémorise les réglages de base ou rappelle une des quatre scènes. Les paramètres Orbit, oscillateurs, filtres, LFO, effets et matrice sont exposés dans `list_modules`. `set_automation` accepte notamment `orbitX` et `orbitY`.
 
 Pour Morphogen BZ, `list_modules` expose les modes et les indices de presets. `get_project` avec `track` et `detail: true` retourne le patch complet. `set_morphogen` accepte un mode, un preset, une graine, les opérations génétiques, les 32 harmoniques et les gènes FM et granulaires. Utiliser `set_parameter` et `set_automation` pour les macros et les autres paramètres exposés.

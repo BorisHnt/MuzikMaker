@@ -1,3 +1,4 @@
+import { nexusFace, wireNexus } from './nexus.js'
 import { atlasFace, wireAtlas } from './atlas.js'
 import { pulseFace, wirePulse } from './pulse.js'
 import { isSynth, modules } from './project.js'
@@ -35,11 +36,11 @@ export async function mountRack(main,project,panelDetails) {
   await Promise.all([...main.querySelectorAll('.panel')].map(async (panel,index)=>{
     const u=units.get(panel.dataset.unit)
     const open=panel.dataset.open==='true'
-    const pulse=u.type==='pulse-b1', atlas=u.type==='atlas-s2'
-    if((pulse||atlas)&&u.params.schemaVersion===2) {
-      panel.innerHTML=pulse?pulseFace(u,project.bpm):atlasFace(u)
-      if(pulse)wirePulse(panel,u);else wireAtlas(panel,u)
-      for(const input of panel.querySelectorAll('.pulse-dial input,.atlas-dial input'))drag(input,'dial')
+    const pulse=u.type==='pulse-b1', atlas=u.type==='atlas-s2', nexus=u.type==='nexus-f4'
+    if((pulse||atlas||nexus)&&u.params.schemaVersion===2) {
+      panel.innerHTML=pulse?pulseFace(u,project.bpm):atlas?atlasFace(u):nexusFace(u)
+      if(pulse)wirePulse(panel,u);else if(atlas)wireAtlas(panel,u);else wireNexus(panel,u)
+      for(const input of panel.querySelectorAll('.pulse-dial input,.atlas-dial input,.nexus-dial input'))drag(input,'dial')
       for(const details of panel.querySelectorAll('details')) {
         const key=u.id+':'+(details.dataset.pulseDetails??details.dataset.panelDetails)
         details.open=panelDetails.has(key)

@@ -1,3 +1,6 @@
+import { applyNexusAlgorithm, applyNexusPreset } from './nexus.js'
+import { nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
+import { algorithms as nexusAlgorithms } from '../dsp/src/instruments/nexus-graph.js'
 import { applyAtlasPreset, atlasScene } from './atlas.js'
 import { atlasPresets } from '../dsp/src/instruments/atlas-parameters.js'
 import { replaceInstrument } from './replace-instrument.js'
@@ -21,7 +24,7 @@ export async function revision(p) {
   return Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 }
 export function catalogInfo() {
-  return [...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id)).map(m=>({id:m.id,name:m.name,kind:m.kind,parameters:m.parameters,preset:m.preset,...(m.id==='pulse-b1'?{presets:Object.keys(pulsePresets)}:m.id==='atlas-s2'?{presets:Object.keys(atlasPresets)}:m.id==='morphogen-bz'?{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))}:{})}))
+  return [...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id)).map(m=>({id:m.id,name:m.name,kind:m.kind,parameters:m.parameters,preset:m.preset,...(m.id==='pulse-b1'?{presets:Object.keys(pulsePresets)}:m.id==='atlas-s2'?{presets:Object.keys(atlasPresets)}:m.id==='nexus-f4'?{presets:Object.keys(nexusPresets),algorithms:nexusAlgorithms.map(([name],index)=>({id:index+1,name}))}:m.id==='morphogen-bz'?{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))}:{})}))
 }
 export async function projectInfo(p,args={}) {
   const t = args.track===undefined?null:p.tracks.find(t=>t.id===args.track)
@@ -84,6 +87,11 @@ export async function editProject(current,args) {
         if(a.type==='pulse-sc1'){const s=a.source!==undefined?getTrack(a.source):p.tracks.find(s=>s!==t);check(s&&s!==t,'Sidechain needs a different source');fx.source=s.id}
         t.fx.push(fx);results.push({op:a.op,id:remember(a.alias,fx.id)});break
       }
+      case 'set_nexus_preset': applyNexusPreset(getTrack(a.track),a.preset);break
+      case 'set_nexus_algorithm':
+        check(integer(a.algorithm,1,nexusAlgorithms.length),'Unknown Nexus algorithm')
+        applyNexusAlgorithm(getTrack(a.track),a.algorithm-1)
+        break
       case 'set_atlas_preset': applyAtlasPreset(getTrack(a.track),a.preset);break
       case 'atlas_scene': atlasScene(getTrack(a.track),a.scene,a.action);break
       case 'set_pulse_preset': applyPulsePreset(getTrack(a.track),a.preset);break

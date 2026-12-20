@@ -60,6 +60,12 @@ Les nouvelles pistes Pulse s’ouvrent dans **Dual Osc Bass Lab**. Le rack propo
 
 Quatre presets servent de points de départ. Le bouton **Legacy** rappelle le moteur historique. Les anciens projets démarrent en Legacy et **Open V2** ouvre le nouveau moteur pour la piste. La façade expose les réglages au moteur à 1×. Les modes HQ 2×/4× restent à valider.
 
+### Nexus F‑4 V2
+
+**Harmonic Network** combine quatre opérateurs à enveloppes AHDSR, douze algorithmes et six presets. En plus de la PM, la matrice audio propose une FM through-zero et la modulation en anneau. Les boucles instantanées sont refusées. Régler **1 sample** sur la liaison de retour pour créer un feedback borné. Les changements de topologie sont pris en compte au prochain déclenchement de chaque voix.
+
+Le **Spectral Field** montre la FFT du signal de sortie. **Brightness** affiche la part d’énergie mesurée au-dessus de 2 kHz. Les anciens projets démarrent en Legacy. La V2 tourne à 1×.
+
 ### Atlas S‑2 V2
 
 **Orbital Polyphonic Synth** propose trois oscillateurs, deux filtres, trois ADSR, trois LFO et une matrice de douze routes. Les cinq presets ouvrent des nappes, des textures et des plucks. Les réglages de polyphonie et d’unison partagent un budget de 64 sous-voix. En mode Poly, les changements de routage, de type de filtre et d’unison s’appliquent aux nouvelles notes. Les projets existants s’ouvrent avec le moteur Legacy.

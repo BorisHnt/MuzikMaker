@@ -1,3 +1,5 @@
+import { migrateNexus } from '../dsp/src/instruments/nexus-parameters.js'
+import { compileNexusGraph } from '../dsp/src/instruments/nexus-graph.js'
 import { migrateAtlas } from '../dsp/src/instruments/atlas-parameters.js'
 import { migratePulse } from '../dsp/src/instruments/pulse-parameters.js'
 import { isMorphogenMode } from '../dsp/src/instruments/morphogen-modes.js'
@@ -88,11 +90,13 @@ export function validate(p) {
     if(u.type==='elev-cl4' && !Object.hasOwn(u.params,'voices')) u.params.voices=4
     if(u.type==='pulse-b1')u.params=migratePulse(u.params)
     if(u.type==='atlas-s2')u.params=migrateAtlas(u.params)
+    if(u.type==='nexus-f4')u.params=migrateNexus(u.params)
     check(m?.kind===kind && Object.keys(u.params).length===Object.keys(m.parameters).length)
     for (const [k,v] of Object.entries(m.parameters)) {
       range(u.params[k],v.min,v.max)
       if (v.step) check(Number.isInteger(u.params[k]))
     }
+    if(u.type==='nexus-f4')compileNexusGraph(u.params)
   }
   check([1,2].includes(p.version) && [8,16,32].includes(p.division))
   range(p.bpm,40,240); int(p.length,1,32); int(p.swing,0,60); range(p.master,-60,6)

@@ -51,7 +51,7 @@ export class Engine {
           if(u.preview)dsp.setGenomes(u.child,u.child)
           else dsp.setGenomes(...u.genomes)
         }
-        if(u.type==='pulse-b1'||u.type==='atlas-s2')dsp.bpm=p.bpm
+        if(['pulse-b1','atlas-s2','nexus-f4'].includes(u.type))dsp.bpm=p.bpm
         if(u.type==='relay-dl4') dsp.setParam('bpm',p.bpm)
         units.set(u.id,dsp)
       }
@@ -138,8 +138,8 @@ export class Engine {
       const note=Math.max(0,Math.min(127,s.note+s.detune+(clip?.transpose??0)))
       const previous=s.slide && row.pending.find(h=>Math.abs(h.end-at)<1e-6)
       const params=row.track.params
-      const monoAtlas=row.track.type==='atlas-s2'&&params.schemaVersion===2&&params.voiceMode!==0
-      const glide=previous && !('legato' in params)&&!monoAtlas
+      const monoVoice=params.schemaVersion===2&&params.voiceMode>0
+      const glide=previous && !('legato' in params)&&!monoVoice
       row.events.push({type:'noteOn',offset,id,note:glide?previous.note:note,
         velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.accent?1.18:1)),accent:s.accent,slide:s.slide||undefined,
         glideSteps:s.glide,curve:s.curve,expression:s.expression,bend:s.bend,duration:end-at})

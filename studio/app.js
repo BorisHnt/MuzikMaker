@@ -1,3 +1,5 @@
+import { applyNexusAlgorithm, applyNexusPreset } from './nexus.js'
+import { compileNexusGraph, graphKeys } from '../dsp/src/instruments/nexus-graph.js'
 import { applyAtlasPreset, atlasScene } from './atlas.js'
 import { replaceInstrument } from './replace-instrument.js'
 import { applyPulsePreset } from './pulse.js'
@@ -87,6 +89,7 @@ function history(from,to) {
 function navigate(view) {
   stopChord()
   ui.view=view
+  audio.send({rackMeters:view==='rack'})
   if(view==='arranger'&&!p.song) {
     armed=false
     $('#record').setAttribute('aria-pressed',false)
@@ -162,6 +165,7 @@ function meter(data) {
 async function activate() {
   try {
     await audio.start(p,meter,notify)
+    audio.send({rackMeters:ui.view==='rack'})
     $('#audio span').textContent='Audio on'
     $('#audio').classList.add('ready')
     return true
@@ -580,6 +584,10 @@ function setSlider(el) {
   if(param) {
     if(param==='morph' && u.preview)u.preview=false
     const spec=modules.get(u.type).parameters[param]
+    if(u.type==='nexus-f4'&&graphKeys.has(param)) {
+      try {compileNexusGraph({...u.params,[param]:value})}
+      catch(error) {el.value=u.params[param];notify(error.message);return}
+    }
     u.params[param]=value
     const module=el.closest('.module')
     for(const extra of module.querySelectorAll('.params [data-param="'+param+'"],.genes [data-param="'+param+'"]')) {
@@ -631,6 +639,14 @@ main.onchange=e=>{
   if(prop==='pattern'){selectPattern(p,val);p.song=false;ui.note=null;commit();return}
   if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
   if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
+  if(el.hasAttribute('data-nexus-algorithm')) {
+    if(el.value!==''){applyNexusAlgorithm(t,+el.value);commit()}
+    return
+  }
+  if(el.hasAttribute('data-nexus-preset')) {
+    if(el.value){applyNexusPreset(t,el.value);commit()}
+    return
+  }
   if(el.hasAttribute('data-atlas-preset')) {
     if(el.value){applyAtlasPreset(t,el.value);commit()}
     return
