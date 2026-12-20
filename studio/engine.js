@@ -51,6 +51,7 @@ export class Engine {
           if(u.preview)dsp.setGenomes(u.child,u.child)
           else dsp.setGenomes(...u.genomes)
         }
+        if(u.type==='pulse-b1')dsp.bpm=p.bpm
         if(u.type==='relay-dl4') dsp.setParam('bpm',p.bpm)
         units.set(u.id,dsp)
       }

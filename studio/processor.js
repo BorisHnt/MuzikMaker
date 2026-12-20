@@ -34,6 +34,13 @@ class Studio extends AudioWorkletProcessor {
       for(const [id,row] of e.tracks) {
         levels[id] = row.peak
         for(const [key,dsp] of row.units) {
+          if(dsp.id==='pulse-b1'&&dsp.p.schemaVersion===2) {
+            const active=dsp.voices[0].active, start=dsp.scopeAt
+            const trace=src=>Array.from(src,(_,i)=>active?src[(start+i)%src.length]:0)
+            effects[key]={wave:trace(dsp.scope),motion:trace(dsp.motion),
+              cutoff:dsp.cutoff,resonance:dsp.resonance,filterMode:dsp.p.filterMode,
+              formant:dsp.formant,peak:dsp.peak}
+          }
           if(dsp.id==='morphogen-bz') {
             let morph=0, voices=0
             for(const v of dsp.voices)if(v.active){voices++;morph+=v.data[3]}

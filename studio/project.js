@@ -1,3 +1,4 @@
+import { migratePulse } from '../dsp/src/instruments/pulse-parameters.js'
 import { isMorphogenMode } from '../dsp/src/instruments/morphogen-modes.js'
 import { byId, MAX_PATTERNS, validateClips, validateTimeline } from './timeline.js'
 import { validateLanes } from './automation.js'
@@ -83,6 +84,7 @@ export function validate(p) {
     const m = modules.get(u.type)
     // Older CL-4 projects used a fixed four-impulse clap.
     if(u.type==='elev-cl4' && !Object.hasOwn(u.params,'voices')) u.params.voices=4
+    if(u.type==='pulse-b1')u.params=migratePulse(u.params)
     check(m?.kind===kind && Object.keys(u.params).length===Object.keys(m.parameters).length)
     for (const [k,v] of Object.entries(m.parameters)) {
       range(u.params[k],v.min,v.max)

@@ -1,3 +1,4 @@
+import { pulseFace, wirePulse } from './pulse.js'
 import { isSynth, modules } from './project.js'
 import { paintPlot, limiterTrace } from './displays.js'
 
@@ -28,11 +29,22 @@ function artwork(name) {
   return assets.get(name)
 }
 
-export async function mountRack(main,project) {
+export async function mountRack(main,project,pulseDetails) {
   const units=new Map(project.tracks.flatMap(t=>[t,...t.fx]).map(u=>[u.id,u]))
   await Promise.all([...main.querySelectorAll('.panel')].map(async (panel,index)=>{
     const u=units.get(panel.dataset.unit)
     const open=panel.dataset.open==='true'
+    if(u.type==='pulse-b1'&&u.params.schemaVersion===2) {
+      panel.innerHTML=pulseFace(u,project.bpm)
+      wirePulse(panel,u)
+      for(const input of panel.querySelectorAll('.pulse-dial input'))drag(input,'dial')
+      for(const details of panel.querySelectorAll('details')) {
+        const key=u.id+':'+details.dataset.pulseDetails
+        details.open=pulseDetails.has(key)
+        details.ontoggle=()=>details.open?pulseDetails.add(key):pulseDetails.delete(key)
+      }
+      return
+    }
     const name=(!open && folded[u.type]) || u.type
     panel.style.height=(open?heights[u.type]:42)+'px'
     const svg=await artwork(name)

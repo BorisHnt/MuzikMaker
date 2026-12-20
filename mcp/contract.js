@@ -47,6 +47,7 @@ export const operations = [
   op('remove_track',{track},['track']),
   op('edit_effect',{track,effect:str('Effect UUID or alias'),index:int('Final position in chain'),source:track,remove:bool},['track','effect']),
   op('remove_automation',{id:str('Automation lane UUID')},['id']),
+  op('set_pulse_preset',{track,preset:str('Pulse B-1 preset name from list_modules')},['track','preset']),
   op('set_morphogen',{track,mode:modes,preset:int('Pad preset index from list_modules'),seed:int('Next genome seed'),genome,
     action:{enum:['generate','cross','mutate','parentA','parentB','child','keepA','keepB']},
     patch:{type:'object',description:'Complete Morphogen BZ patch from get_project track detail'}},['track']),

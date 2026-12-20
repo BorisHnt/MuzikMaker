@@ -1,3 +1,5 @@
+import { applyPulsePreset } from './pulse.js'
+import { harmonicKeys } from '../dsp/src/instruments/pulse-parameters.js'
 import { connectMCP } from './mcp-client.js'
 import { editProject as remoteEdit, projectInfo, catalogInfo } from './mcp-commands.js'
 import { bindTimeline } from './arrange-controls.js'
@@ -93,6 +95,7 @@ function navigate(view) {
   window.scrollTo(0,0)
 }
 
+const pulseDetails=new Set()
 function render() {
   cancelEffectDrag()
   ui.row=Math.min(p.tracks.length-1,ui.row)
@@ -112,7 +115,7 @@ function render() {
   })
   timeline.mount()
   for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
-  if(ui.view==='rack') mountRack(main,p).catch(e=>{console.error(e);notify('Could not load rack artwork')})
+  if(ui.view==='rack') mountRack(main,p,pulseDetails).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   showPosition()
 }
 
@@ -435,6 +438,12 @@ main.onclick=e=>{
       }
       input.click();return
     }
+    case 'pulseVersion':
+      t.params.schemaVersion=t.params.schemaVersion===1?2:1
+      break
+    case 'pulseHarmonics':
+      harmonicKeys.forEach((key,i)=>t.params[key]=i===0?1:0)
+      break
     case 'tools': ui.tools=ui.tools===(fx||t).id ? null : (fx||t).id; break
     case 'switch': {
       const {key,value}=el.dataset
@@ -569,6 +578,10 @@ main.onchange=e=>{
   if(prop==='pattern'){selectPattern(p,val);p.song=false;ui.note=null;commit();return}
   if(el.dataset.auto) {changeLane(el,p,ui);commit();return}
   if(el.dataset.piano) {ui[el.dataset.piano]=el.dataset.piano==='snap'?+el.value:el.value;commit();return}
+  if(el.hasAttribute('data-pulse-preset')) {
+    if(el.value) {applyPulsePreset(t,el.value);commit()}
+    return
+  }
   if(el.hasAttribute('data-morphogen-mode')) {t.mode=el.value;commit();return}
   if(el.hasAttribute('data-pad')) {
     if(el.value!=='')applyPad(t,+el.value)

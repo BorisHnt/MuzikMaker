@@ -54,6 +54,12 @@ Dans **Arranger → Automations**, choisir la piste puis utiliser **Song ↻** p
 
 Les projets acceptent 128 lignes et 256 points par ligne. Le JSON enregistre les courbes, les états Read et les paramètres des notes. Les modèles sonores de base sont conservés. Une courbe repliée reste audible.
 
+### Pulse B‑1 V2
+
+Les nouvelles pistes Pulse s’ouvrent dans **Dual Osc Bass Lab**. Le rack propose deux oscillateurs, six modes d’interaction, huit partiels additifs, un filtre multimode, Growl, Reese stéréo et un sub mono protégé. Les trois enveloppes, les deux LFO et les huit routes de modulation s’ouvrent dans leurs sections. Les formes d’onde de sortie et le niveau suivent le moteur pendant la lecture.
+
+Quatre presets servent de points de départ. Le bouton **Legacy** rappelle le moteur historique. Les anciens projets démarrent en Legacy et **Open V2** ouvre le nouveau moteur pour la piste. La façade expose les réglages au moteur à 1×. Les modes HQ 2×/4× restent à valider.
+
 ### Morphogen BZ
 
 Ouvrir [le projet de démonstration](examples/Morphogen-BZ.json) avec **Open** puis lancer la lecture. Ses quatre nappes entrent à huit secondes d’intervalle. Brume, Verre liquide, Poussière et Marée noire utilisent uniquement Morphogen. Une dernière colonne vide laisse les sons s’éteindre.
