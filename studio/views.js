@@ -1,0 +1,134 @@
+import { drums, modules, patterns } from './project.js'
+
+const seq = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join('')
+const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const name = t => esc(t.name)
+const model = u => modules.get(u.type).name
+const color = t => '--c:'+drums[t.type][1]
+const options = (values,current,labels=values) => values.map((v,i)=>
+  `<option value="${v}" ${v===current?'selected':''}>${esc(String(labels[i]))}</option>`).join('')
+const ms = t => `<button data-act="mute" aria-label="Mute ${name(t)}" aria-pressed="${t.mute}">M</button>
+  <button data-act="solo" aria-label="Solo ${name(t)}" aria-pressed="${t.solo}">S</button>`
+const label = (t,i) => `<div class="track-label">
+  <button data-act="tap" title="Play ${name(t)}${i<9?' ('+(i+1)+')':''}">${name(t)}<small>${model(t)}</small></button>${ms(t)}</div>`
+const add = '<button data-act="add">+ Drum</button>'
+const mode = p => `<button class="mode" data-act="mode" title="Switch playback between pattern and song">${p.song?'Song':'Pattern'} ↻</button>`
+const heading = (title,sub,buttons) => `<div class="heading"><div><h2>${title}</h2><small>${sub}</small></div>${buttons}</div>`
+export function inspector(p,ui) {
+  const t = p.tracks[ui.row], s = t.patterns[p.pattern][ui.step]
+  const number = (key,title,min,max,suffix='')=>`<label>${title}<span><input aria-label="${title}" type="number" data-note="${key}" min="${min}" max="${max}" value="${s[key]}">${suffix}</span></label>`
+  return `<div class="inspector" style="${color(t)}">
+    <div><h3>${name(t)} / Step ${ui.step+1}</h3><small>${model(t)}</small>
+    <button data-act="toggle">Step ${s.on?'on ✓':'off'}</button></div>
+    ${number('velocity','Velocity',1,127)}
+    ${number('probability','Probability',0,100,'%')}
+    ${number('timing','Microtiming',-30,30,'ms')}
+    <div>${number('ratchet','Ratchet',1,4,'×')}<button data-act="accent" aria-pressed="${s.accent}">Accent</button></div>
+  </div>`
+}
+
+function sequencer(p,ui) {
+  const group = p.division/4
+  const header = heading('Drum sequencer',`Pattern ${patterns[p.pattern]}　/　${p.length} steps`,
+    `<select data-prop="division" aria-label="Subdivision">${options([8,16,32],p.division,['1/8','1/16','1/32'])}</select>
+    <label>Length <input type="number" aria-label="Length" min="1" max="32" data-prop="length" value="${p.length}"></label>
+    <label>Swing <input type="number" aria-label="Swing" min="0" max="60" data-prop="swing" value="${p.swing}">%</label>${add}`)
+  return header + `<div class="scroll"><div class="grid" style="--steps:${p.length};--w:${Math.max(1,p.length)*36}px">
+    <div class="ruler"><div>Instrument<br>M　S</div>
+      ${seq(p.length,(i)=>`<div data-col="${i}">${i%group===0?`<b style="--span:${Math.min(group,p.length-i)}">Beat ${Math.floor(i/group)+1}</b>`:''}${String(i+1).padStart(2,'0')}</div>`)}
+    </div>
+    ${p.tracks.map((t,r)=>`<div data-row="${r}" class="line ${r===ui.row?'chosen':''}" style="${color(t)}">
+      ${label(t,r)}
+      ${seq(p.length,i=>{
+        const s=t.patterns[p.pattern][i]
+        return `<button data-step="${i}" data-col="${i}" aria-label="${name(t)} step ${i+1}" aria-pressed="${s.on}"
+         class="pad ${i%group===0?'down':''} ${r===ui.row&&ui.step===i?'focus':''}"
+         title="Click to toggle · Right-click or Shift-click to inspect">
+          ${s.on?`<i style="width:${s.velocity/127*78}%"></i>${s.probability<100||s.ratchet>1||s.accent?'<b></b>':''}`:''}</button>`
+      })}</div>`).join('')}
+  </div></div>
+  <section id="detail">${inspector(p,ui)}</section>
+  <div class="bank">${mode(p)}${patterns.map((a,i)=>`<button data-pattern="${i}" aria-pressed="${p.pattern===i}">${a}</button>`).join('')}
+    <button data-act="copy">Copy to…</button><button data-act="clear">Clear</button>
+    <small>1–9 Play drums　·　Space Play / pause</small>
+  </div>`
+}
+
+function controls(u) {
+  return Object.entries(modules.get(u.type).parameters).map(([k,s])=>{
+    if(k==='bypass'||k==='bpm') return ''
+    const v=u.params[k], title=k.replace(/([A-Z])/g,' $1')
+    const step = s.step || Math.pow(10,Math.floor(Math.log10(s.max-s.min))-2)
+    const control = s.labels ? `<select data-param="${k}">${options(s.labels.map((_,i)=>s.min+i),v,s.labels)}</select>` :
+      `<input type="range" min="${s.min}" max="${s.max}" step="${step}" data-param="${k}" value="${v}">
+      <output>${format(v,s)}</output>`
+    return `<label title="Double-click slider to reset">${title}${control}</label>`
+  }).join('')
+}
+
+export function format(v,s) {
+  if(s.unit==='s') return +(v*1000).toFixed(2)+' ms'
+  if(!s.unit && s.min===0 && s.max===1) return +(v*100).toFixed(1)+'%'
+  return +v.toFixed(5)+' '+s.unit
+}
+
+function moves(i,count) {
+  return `<button data-act="up" aria-label="Move up" ${!i?'disabled':''}>↑</button>
+    <button data-act="down" aria-label="Move down" ${i===count-1?'disabled':''}>↓</button>
+    <button data-act="remove" aria-label="Remove">×</button>`
+}
+
+function rack(p,ui) {
+  return heading('Drum rack',p.tracks.length+' instruments / '+p.tracks.reduce((n,t)=>n+t.fx.length,0)+' FX',add)+
+    p.tracks.map((t,r)=>`<article data-row="${r}" style="${color(t)}" class="${t.type}">
+      <div class="face">
+        <div class="strip"><strong>${model(t)}</strong><button data-act="tap">Trig</button>${ms(t)}
+          ${moves(r,p.tracks.length)}</div>
+        <div class="rack-body">
+          <div class="scope"><button data-act="rename" title="Rename track">${name(t)} ✎</button>
+            <canvas width="380" height="132" data-scope="${t.id}" aria-label="Instrument waveform"></canvas></div>
+          <div class="params">${controls(t)}</div>
+        </div>
+      </div>
+      ${t.fx.map((f,i)=>`<div class="fx ${f.type}" data-fx="${i}">
+        <div class="strip"><button data-act="fold" aria-expanded="${ui.open.has(f.id)}">${ui.open.has(f.id)?'▾':'▸'}　${model(f)}</button>
+          <button data-act="bypass" aria-pressed="${!f.params.bypass}">${f.params.bypass?'Bypass':'On'}</button>${moves(i,t.fx.length)}</div>
+        ${ui.open.has(f.id)?`<div class="params">${f.type==='pulse-sc1'?`<label>Source<select data-source>${options(p.tracks.filter(x=>x!==t).map(x=>x.id),f.source,p.tracks.filter(x=>x!==t).map(x=>x.name))}</select></label>`:''}${controls(f)}</div>`:''}
+      </div>`).join('')}
+      <button class="addfx" data-act="fx">+ Effect</button>
+    </article>`).join('')
+}
+
+function arranger(p,ui) {
+  const count=p.tracks[0].clips.length
+  return heading('Arranger',count+' slots / '+p.length+' steps each', mode(p)+'<button data-act="bar">+ Slot</button><button data-act="shorten">− Slot</button>'+add)+
+    `<div class="scroll"><div class="timeline" style="--steps:${count};--w:${count*94}px">
+    <div class="line"><strong>Tracks</strong>${seq(count,i=>`<small data-slot="${i}">${String(i+1).padStart(2,'0')}</small>`)}</div>
+    ${p.tracks.map((t,r)=>`<div class="line" data-row="${r}" style="${color(t)}">${label(t,r)}
+      ${t.clips.map((c,i)=>`<button class="clip ${r===ui.row&&i===ui.slot?'focus':''}" data-slot="${i}" data-clip="${i}">
+        ${c<0?'+':patterns[c]+'<div>'+seq(p.length,j=>`<i style="height:${t.patterns[c][j].on?t.patterns[c][j].velocity/1.27:0}%"></i>`)+'</div>'}
+      </button>`).join('')}</div>`).join('')}
+    </div></div><div class="bank"><strong>${name(p.tracks[ui.row])} / ${ui.slot+1}</strong>
+    ${patterns.map((a,i)=>`<button data-assign="${i}" aria-pressed="${p.tracks[ui.row].clips[ui.slot]===i}">${a}</button>`).join('')}
+    <button data-assign="-1">Clear</button><button data-act="edit">Edit in sequencer →</button></div>`
+}
+
+function mixer(p) {
+  return heading('Mixer','Stereo / post FX',mode(p)) + `<div class="mixer">${[...p.tracks,null].map((t,r)=>
+    `<div class="mix" data-row="${r}" style="${t?color(t):'--c:var(--mint)'}">
+      ${t?label(t,r):'<strong>Master</strong>'}
+      <div><meter id="m-${t?.id??'master'}" min="0" max="1" high=".94" optimum=".4" value="0"></meter>
+      <label>Gain<input aria-label="Gain ${t?name(t):'Master'}" type="range" min="-60" max="6" step=".1" data-mix="gain" value="${t?t.gain:p.master}"><output>${t?t.gain:p.master} dB</output></label></div>
+      ${t?`<label>Pan<input aria-label="Pan ${name(t)}" type="range" min="-1" max="1" step=".01" data-mix="pan" value="${t.pan}"><output>${Math.round(t.pan*100)}</output></label>`:'<small>Vector LD-1　/　−1 dB</small>'}
+    </div>`).join('')}</div>`
+}
+
+function routing(p) {
+  return heading('Routing','Automatic signal flow',mode(p)) + p.tracks.map((t,r)=>
+    `<div class="route" data-row="${r}" style="${color(t)}"><button data-act="rack">${name(t)}</button>
+    ${t.fx.map((f,i)=>`→ <button data-fx="${i}" data-act="rack" class="${f.params.bypass?'off':''}">${model(f)}${f.source?' ← '+name(p.tracks.find(x=>x.id===f.source)):''}</button>`).join('')}
+    → <button data-act="mix">Channel ${r+1}</button></div>`).join('')+
+    '<div class="route">All channels → Master → Vector LD-1 → Stereo out</div>'
+}
+
+export const views = {rack,sequencer,arranger,mixer,routing}

@@ -1,0 +1,44 @@
+import { Engine } from './engine.js'
+
+class Studio extends AudioWorkletProcessor {
+  constructor() {
+    super()
+    this.engine = new Engine(sampleRate)
+    this.next = 0
+    this.awake = false
+    this.port.onmessage = ({data}) => {
+      if(data.project) this.engine.update(data.project)
+      if(data.play !== undefined) this.playing = data.play
+      if(data.reset) {
+        this.engine.reset()
+        this.awake = false
+      }
+      if(data.tap) {
+        this.engine.tap(data.tap)
+        this.awake = true
+        this.lastSound = currentFrame
+      }
+      if(this.playing) this.awake = true
+    }
+  }
+  process(inputs,[out]) {
+    const e = this.engine
+    if(!e.project || !this.awake) return true
+    if(out[0].length!==128) throw Error('Unsupported render quantum')
+    e.render(out,this.playing)
+    if(currentFrame>=this.next) {
+      this.next = currentFrame+sampleRate/40
+      const levels = {}
+      for(const [id,row] of e.tracks) {
+        levels[id] = row.peak
+        row.peak = 0
+      }
+      this.port.postMessage({position:e.frame/e.duration,levels,master:e.peak})
+      if(this.playing || e.peak>0.00001) this.lastSound=currentFrame
+      else if(currentFrame-this.lastSound>sampleRate*8) this.awake=false
+      e.peak = 0
+    }
+    return true
+  }
+}
+registerProcessor('muzikmaker',Studio)

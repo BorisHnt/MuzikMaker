@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>MuzikMaker — test AudioWorklet</title></head>
+<body><h1>Test AudioWorklet (hors ligne)</h1><pre id="result">En cours…</pre>
+<script type="module">
+import {catalog} from '../src/index.js';
+import {makeAudioNode,schedule} from '../src/browser.js';
+const results=[];
+for(const m of catalog){
+  try{
+    const fs=48000,frames=16384,ctx=new OfflineAudioContext(2,frames,fs);
+    const node=await makeAudioNode(ctx,m.id);
+    // Keep source nodes connected until render ends; use note events for instruments.
+    if(m.kind==='instrument'){
+      schedule(node,ctx,[{type:'noteOn',time:0,id:'a',note:57,velocity:.8},{type:'noteOff',time:.25,id:'a',note:57}]);
+    }else{
+      const osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=997;gain.gain.value=.2;osc.connect(gain);gain.connect(node);osc.start(0);
+      if(m.id==='pulse-sc1'){const key=ctx.createConstantSource();key.offset.value=.1;key.connect(node,0,1);key.start(.04);key.stop(.08);}
+    }
+    node.connect(ctx.destination);
+    const messages=[];node.port.onmessage=e=>messages.push(e.data);
+    const buffer=await ctx.startRendering();let peak=0,finite=true;for(let c=0;c<2;c++)for(const s of buffer.getChannelData(c)){if(!Number.isFinite(s))finite=false;peak=Math.max(peak,Math.abs(s));}
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const errors=messages.filter(m=>m.type==='error');
+    results.push({id:m.id,ok:finite&&peak>1e-5&&peak<16&&!errors.length,peak,errors});
+  }catch(e){results.push({id:m.id,ok:false,error:String(e)});}
+  document.querySelector('#result').textContent=JSON.stringify(results,null,2);
+}
+window.mmResults=results;document.body.dataset.complete='true';
+</script></body></html>

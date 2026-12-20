@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#111517">
+  <title>MuzikMaker — Drum Studio</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="studio/app.js"></script>
+</head>
+<body>
+  <div id="studio">
+    <header>
+      <div class="transport">
+        <h1><img src="logo.svg" width="34" alt="">muzikmaker</h1>
+        <div class="controls">
+          <button id="play" aria-label="Play" title="Play / pause (Space)"><i></i></button>
+          <button id="stop" aria-label="Stop" title="Stop and rewind (Esc)"><i></i></button>
+          <button id="record" aria-pressed="false" aria-label="Record drum hits" title="Record hits from track names or number keys"><i></i></button>
+        </div>
+        <label class="tempo"><input id="bpm" type="number" step=".1" min="40" max="240" aria-label="Tempo">BPM</label>
+        <div class="position"><output id="clock">01.1.1</output>BAR : BEAT</div>
+        <button id="audio" title="Activate audio"><i></i><span>Audio off</span></button>
+      </div>
+      <nav aria-label="Studio"></nav>
+    </header>
+    <main></main>
+    <footer>
+      <button id="undo" title="Undo (Ctrl Z)">↶ Undo</button>
+      <button id="redo" title="Redo (Ctrl Shift Z)">↷ Redo</button>
+      <span id="save">Local project</span>
+      <button id="load">Open</button>
+      <input id="file" hidden type="file" accept=".json">
+      <button id="download">Save as</button>
+      <button id="wav">Export WAV</button>
+    </footer>
+    <div id="notice" role="status" hidden></div>
+    <dialog><form method="dialog"><h2></h2><button aria-label="Close">×</button></form><section></section></dialog>
+  </div>
+</body>
+</html>

@@ -1,0 +1,92 @@
+import { catalog } from '../dsp/src/index.js'
+
+export const modules = new Map(catalog.map(m => [m.id, m]))
+export const drums = {
+  'orbital-k01': ['Kick', '#e7ac57', [0,4,8,12]],
+  'nightform-sn4': ['Snare', '#e18fca', [4,12,15]],
+  'helio-h8': ['Hi-hat', '#dfd28a', [0,2,4,6,8,10,12,14,15]],
+  'elev-cl4': ['Clap', '#d2e968', [4,12]],
+  'orbital-t02': ['Tom', '#b69edf', [10,14]],
+  'aureole-c9': ['Cymbal', '#8ccfe3', [0,8]]
+}
+
+export const uid = () => crypto.randomUUID()
+export const makeModule = type => ({ id: uid(), type, params: {...modules.get(type).preset} })
+export const emptyStep = () => ({on:false, velocity:96, probability:100, timing:0, ratchet:1, accent:false})
+export const patterns = ['A','B','C','D']
+export function track(type, bars) {
+  return {...makeModule(type), name:drums[type][0], mute:false, solo:false, gain:0, pan:0, fx:[],
+    clips:Array(bars).fill(0), patterns:patterns.map(() => Array.from({length:32}, emptyStep))}
+}
+
+export function demo() {
+  const tracks = Object.keys(drums).map((type, i) => {
+    const t = track(type, 4)
+    for (const n of drums[type][2]) {
+      const velocity = [[110,104,110,104],[103,116,48],[86,63,90,64,86,62,90,62,42],[90,93],[78,70],[84,84]][i]
+      const s = t.patterns[0][n]
+      s.on = true
+      s.velocity = velocity[drums[type][2].indexOf(n)]
+      if (i===1 && n===12) Object.assign(s,{timing:4,accent:true})
+    }
+    t.patterns[1] = structuredClone(t.patterns[0])
+    t.patterns[1][i%2 ? 14 : 11].on = true
+    t.clips = [i<3 ? 0 : -1, 0, i===0 ? -1 : 0, 1]
+    return t
+  })
+  const drive = makeModule('ferrum')
+  Object.assign(drive.params, {drive:5,mix:.38,output:-2})
+  tracks[0].params.tune = 55
+  tracks[0].fx.push(drive,makeModule('vector-ld1'))
+  tracks[1].fx.push(makeModule('prisma-room'))
+  tracks[2].fx.push(makeModule('dither-bx8'))
+  return {version:1, bpm:124, swing:12, length:16, division:16, master:-3,
+    pattern:0, song:false, tracks}
+}
+
+// Validate both restored projects and files chosen in the browser before DSP allocation.
+export function validate(p) {
+  const check = valid => { if (!valid) throw Error('Invalid MuzikMaker project') }
+  const range = (n, min, max) => check(Number.isFinite(n) && n>=min && n<=max)
+  const int = (n,min,max) => { check(Number.isInteger(n)); range(n,min,max) }
+  const flag = b => check(typeof b==='boolean')
+  const ids = new Set()
+  function unit(u,kind) {
+    check(typeof u.id==='string' && /^[a-z0-9-]{1,64}$/i.test(u.id) && !ids.has(u.id))
+    ids.add(u.id)
+    const m = modules.get(u.type)
+    check(m?.kind===kind && Object.keys(u.params).length===Object.keys(m.parameters).length)
+    for (const [k,v] of Object.entries(m.parameters)) {
+      range(u.params[k],v.min,v.max)
+      if (v.step) check(Number.isInteger(u.params[k]))
+    }
+  }
+  check(p.version===1 && [8,16,32].includes(p.division))
+  range(p.bpm,40,240); int(p.length,1,32); int(p.swing,0,60); range(p.master,-60,6)
+  flag(p.song); int(p.pattern,0,3)
+  check(Array.isArray(p.tracks)); int(p.tracks.length,1,16)
+  const bars = p.tracks[0].clips.length
+  int(bars,1,64)
+  for(const t of p.tracks) {
+    unit(t,'instrument')
+    check(Object.hasOwn(drums,t.type) && typeof t.name==='string' && t.name.trim() && t.name.length<=24)
+    range(t.gain,-60,6); range(t.pan,-1,1); flag(t.solo); flag(t.mute)
+    check(Array.isArray(t.fx) && t.fx.length<=8)
+    for(const f of t.fx) {
+      unit(f,'effect')
+      if(f.type==='pulse-sc1') check(p.tracks.some(s=>s.id===f.source && s!==t))
+      else check(f.source===undefined)
+    }
+    check(Array.isArray(t.clips) && t.clips.length===bars)
+    for(const c of t.clips) int(c,-1,3)
+    check(Array.isArray(t.patterns) && t.patterns.length===4)
+    for(const a of t.patterns) {
+      check(Array.isArray(a) && a.length===32)
+      for(const s of a) {
+        flag(s.on); flag(s.accent); int(s.velocity,1,127); int(s.probability,0,100)
+        int(s.timing,-30,30); int(s.ratchet,1,4)
+      }
+    }
+  }
+  return p
+}
