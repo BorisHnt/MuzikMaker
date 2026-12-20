@@ -1,8 +1,8 @@
 import { automationView } from './lanes.js'
 import { synths, uid } from './project.js'
-import { MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_MIDI_STEPS } from './timeline.js'
+import { MAX_MIDI_BARS, MAX_MIDI_NOTES, MAX_MIDI_STEPS, swingStep } from './timeline.js'
 import { baseRowHeight, pitchRows, topPitch } from './piano-viewport.js'
-import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic, newChordGlide,
+import { canLinkGlide, curvedProgress, defaultChordGlide, glidePlan, isPolyphonic, millisPerStep, newChordGlide,
   naturalEnd, removeGlideLink, removeNote, setGlideLink, touches } from './voice-leading.js'
 
 const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
@@ -95,8 +95,13 @@ export function piano(p,ui,name,model) {
   }
   const polyphonic=isPolyphonic(t)
   const linkMode=polyphonic&&ui.tool==='glide'
-  const glides=polyphonic?glidePlan(list,p.length):null
+  const clock={...p,length:p.gridLength??p.length}
+  const time=step=>swingStep(clock,step+(p.rollOrigin??0))
+  const glides=polyphonic?glidePlan(list,p.length,{time}):null
   const source=selected&&glides?.links.get(selected.id)
+  const stepMs=millisPerStep(p)
+  const directed=selected&&polyphonic&&selected.glideFrom
+  const selectedGlide=selected&&(directed?glides.glide(selected):selected.glide??defaultChordGlide)
   const chord=selected&&list.filter(n=>n.start===selected.start)
   const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
   const tool=(id,title)=>`<button data-act="${id}" aria-pressed="${ui.tool===id}">${title}</button>`
@@ -106,17 +111,20 @@ export function piano(p,ui,name,model) {
     const style='left:'+s.start*100/p.length+'%;width:'+w*100/p.length+'%;top:calc('+(top-s.note)+' * var(--pitch-height))'
     const previous=!polyphonic&&s.slide?touchingNotes(list,s.start,p.length).at(-1):null
     const target=notePitch(s),curve=s.curve??1
-    const glide=s.glide??defaultChordGlide
+    const linked=polyphonic&&glides.links.has(s.id)
+    const start=linked?glides.onset(s):s.start
+    const glide=linked&&s.glideFrom?s.start-start:s.glide??defaultChordGlide
     const source=glide>0?(polyphonic?glides.links.get(s.id)?.pitch:previous&&notePitch(previous)+(previous.bend??0)):null
-    const from=source??target, duration=glides?glides.end(s)-s.start:Math.min(s.duration,p.length)
-    const steps=Math.min(w,s.bend?duration:source==null?0:glide)
+    const from=source??target, duration=glides?glides.end(s)-start:Math.min(s.duration,p.length)
+    const lead=s.start-start
+    const steps=Math.min(p.length-start,s.bend?duration:source==null?0:glide)
     const points=steps>0?seq(17,i=>{
       const time=i/16*steps
       const pitch=source==null?target:from+(target-from)*curvedProgress(Math.min(1,time/glide),curve)
-      const bend=(s.bend??0)*curvedProgress(time/duration,curve)
+      const bend=duration>lead?(s.bend??0)*curvedProgress(Math.max(0,(time-lead)/(duration-lead)),curve):0
       return `${i?'L':'M'}${i*6.25} ${baseRowHeight*(from-pitch-bend)}`
     }):''
-    const path=points?`<svg class="gliss" viewBox="0 0 100 1" preserveAspectRatio="none" style="left:${s.start*100/p.length}%;width:${steps*100/p.length}%;top:calc(${top-from+.5} * var(--pitch-height))"><path vector-effect="non-scaling-stroke" d="${points}"/></svg>`:''
+    const path=points?`<svg class="gliss" viewBox="0 0 100 1" preserveAspectRatio="none" style="left:${start*100/p.length}%;width:${steps*100/p.length}%;top:calc(${top-from+.5} * var(--pitch-height))"><path vector-effect="non-scaling-stroke" d="${points}"/></svg>`:''
     return `${path}
       <button data-event="${s.id}" class="event ${active?'selected':''} ${s.slide?'slide':''}" title="${pitch(s.note)} · ${s.duration}/${p.division} · ${s.velocity}" style="${style}">${pitch(s.note)}<i></i></button>`
   }).join('')
@@ -172,11 +180,12 @@ export function piano(p,ui,name,model) {
     <button data-act="duplicate">Duplicate</button><button data-act="delete">×</button>`:
     '<small>Draw a note or select one to edit · Drag its right edge to change duration · Use + / − to change octave</small>'}</div>
     ${selected&&ui.lane==='pitch'?`<div class="note-details">
-      ${field('glide','Glide steps · '+Math.round((selected.glide??defaultChordGlide)*240000/p.bpm/p.division)+' ms',0,8,'any',defaultChordGlide)}
+      ${directed?`<div><small>Linked glide</small><strong>${source?Math.round(selectedGlide*stepMs)+' ms':'Source unavailable'}</strong></div>`
+        :field('glide','Glide steps · '+Math.round(selectedGlide*stepMs)+' ms',0,8,'any',defaultChordGlide)}
       ${field('curve','S-curve',0,1,.01,1)}${field('bend','Bend · semitones',-12,12,.01)}
       ${polyphonic&&selected.slide?glideSource(list,selected,p.length,source):''}
-      ${source||selected.bend?`<button data-act="hearPitch" ${source?`data-start-pitch="${source.pitch}"`:''}>Hear pitch</button>`:''}
-      ${polyphonic&&selected.slide&&chord.some(n=>n!==selected&&n.slide)?'<button data-act="chordGlideTiming">Apply timing to chord</button>':''}</div>`:''}
+      ${source||selected.bend?`<button data-act="hearPitch" ${source?`data-start-pitch="${source.pitch}" data-glide-steps="${selectedGlide}"`:''}>Hear pitch</button>`:''}
+      ${polyphonic&&!directed&&selected.slide&&chord.some(n=>n!==selected&&n.slide&&!n.glideFrom)?'<button data-act="chordGlideTiming">Apply timing to chord</button>':''}</div>`:''}
     ${selected&&ui.lane==='expression'?`<div class="note-details">${field('expression','End level',0,1,.01,1)}<small>Each voice fades from its original velocity to the selected fraction.</small></div>`:''}
     <div class="keys-bar"><button data-act="rack">Rack ↗</button><button data-act="clearRow">Clear track</button>
     <button data-act="quantize">Quantize</button><label>Steps <input data-midi-steps type="number" min="1" max="${Math.max(p.length,MAX_MIDI_BARS*p.division)}" value="${p.length}"></label>${keyboard(t,ui)}</div>`

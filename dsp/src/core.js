@@ -168,6 +168,7 @@ export class VoiceEngine extends Module {
   }
   articulation(v,e) {
     v.ageSteps=e.elapsedSteps??0; v.duration=e.duration||0; v.expression=e.expression??1; v.bend=e.bend||0;
+    v.articulationDelay=e.articulationDelaySteps??0;
     v.curve=e.curve??1; v.glideSteps=0;
     v.renderedBend=0;v.renderedGain=v.velocity;v.velocityRamp=0;
   }
@@ -223,7 +224,8 @@ export class VoiceEngine extends Module {
       v.note=lerp(v.glideStart,v.target,lerp(t,smoothstep(t),v.curve));
       if(t>=1)v.glideSteps=0;
     }
-    const progress=v.duration?Math.min(1,(v.ageSteps+=1/this.stepFrames)/v.duration):0;
+    const progress=v.duration>v.articulationDelay
+      ?clamp(((v.ageSteps+=1/this.stepFrames)-v.articulationDelay)/(v.duration-v.articulationDelay),0,1):0;
     const base=v.note;
     v.renderedBend=v.bend*lerp(progress,smoothstep(progress),v.curve);
     v.note+=v.renderedBend;

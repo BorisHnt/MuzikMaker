@@ -39,6 +39,14 @@ export function songTime(p,step) {
   return step%songLength(p)
 }
 
+// Both endpoints use the same swung clock, including fractional note lengths.
+export function swingStep(p,step) {
+  const whole=Math.floor(step),fraction=step-whole
+  const swingAt=i=>(p.song?songTime(p,i):i)%p.length%2
+  const a=swingAt(whole),b=swingAt(whole+1)
+  return step+(a+(b-a)*fraction)*p.swing/100
+}
+
 // Constant time lookup, shared by scheduling and sample-accurate automation.
 export function compileSong(p) {
   if(!p.song)return null

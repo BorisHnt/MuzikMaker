@@ -1,4 +1,4 @@
-import { compileSong, endOf, localStep, midiPeriod, patternSpan, songLength, songTime } from './timeline.js'
+import { compileSong, endOf, localStep, midiPeriod, patternSpan, songLength, songTime, swingStep } from './timeline.js'
 import { Automation } from './automation.js'
 import { isSynth } from './project.js'
 import { createModule } from '../dsp/src/index.js'
@@ -64,15 +64,16 @@ export class Engine {
         row.polyphonic=isPolyphonic(t)
         row.seekPlan=null
         row.glideLinks=row.polyphonic?t.patterns.map(notes=>notes?.some(n=>n.slide&&n.glideFrom)?glideRoutes(notes):null):null
-        row.score=t.patterns.map(notes=>{
+        row.score=t.patterns.map((notes,pattern)=>{
           if(!notes)return null
           const steps=new Map()
           for(const note of notes) {
-            const step=Math.floor(note.start)
+            const step=Math.floor(row.glideLinks?.[pattern]?.onsets.get(note.id)??note.start)
             if(!steps.has(step))steps.set(step,[])
             steps.get(step).push(note)
           }
-          for(const step of steps.values())step.sort((a,b)=>a.start-b.start)
+          const onset=n=>row.glideLinks?.[pattern]?.onsets.get(n.id)??n.start
+          for(const step of steps.values())step.sort((a,b)=>onset(a)-onset(b))
           return steps
         })
         // Release deleted notes, even when a pattern is cleared mid-playback.
@@ -131,44 +132,43 @@ export class Engine {
 
   scheduleNotes(row,index,pattern,n,clip,remaining,chase=false,seeking=false) {
     const p=this.project
-    // Interpolate substeps between the two swung grid boundaries.
-    const warp=step=>{
-      const whole=Math.floor(step),fraction=step-whole
-      const swingAt=i=>(p.song?songTime(p,i):i)%p.length%2
-      const a=swingAt(whole), b=swingAt(whole+1)
-      return step+(a+(b-a)*fraction)*p.swing/100
-    }
+    const warp=step=>swingStep(p,step)
     // When entering a trimmed phrase, sound notes already held at its new start.
     const notes=chase?row.track.patterns[pattern]:row.score[pattern]?.get(n)
     if(!notes?.length)return
     const period=clip?.period??row.period
+    const plan=row.glideLinks?.[pattern]
     const pitch=s=>Math.max(0,Math.min(127,s.note+s.detune+(clip?.transpose??0)))
     let group
     for(const s of notes) {
-      const destination=row.glideLinks?.[pattern]?.outgoing.get(s.id)
+      const onset=plan?.onsets.get(s.id)??s.start
+      if(onset!==s.start&&(s.start>=period||s.start-n>=remaining))continue
+      const destination=plan?.outgoing.get(s.id)
       const linked=destination?.start<period&&destination.start-n<remaining
-      const finish=linked?destination.start:s.start+Math.min(s.duration,period)
-      if(chase&&(s.start>=n||finish<=n))continue
-      const start=chase?index:index-n+s.start
+      const finish=linked?(plan.onsets.get(destination.id)??destination.start):s.start+Math.min(s.duration,period)
+      if(chase&&(onset>=n||finish<=n))continue
+      const start=chase?index:index-n+onset
       const at=warp(start)
       const offset=Math.round(at*this.duration-this.frame)
       if(offset<0 || offset>=128)continue
       const end=warp(Math.min(index-n+finish,index+remaining))
-      const elapsed=chase||s.preRoll?at-warp(index-n+s.start-(s.preRoll??0)):0
+      const elapsed=chase||s.preRoll?at-warp(index-n+onset-(s.preRoll??0)):0
+      const lead=warp(index-n+s.start)-warp(index-n+onset)
+      const glide=s.glideFrom?lead:s.glide??defaultChordGlide
       let startPitch
-      if(seeking&&row.polyphonic&&s.slide) {
-        row.seekPlan??=glidePlan(row.track.patterns[pattern],period,{
+      if((seeking||chase)&&row.polyphonic&&s.slide) {
+        if(row.seekPlan?.index!==index)row.seekPlan={index,links:glidePlan(row.track.patterns[pattern],period,{
           pitch,time:step=>warp(index-n+step),
           wrap:!!clip&&songTime(p,index)-clip.start>n
-        }).links
-        startPitch=row.seekPlan.get(s.id)?.pitch
+        }).links}
+        startPitch=row.seekPlan.links.get(s.id)?.pitch
       }
       if(group&&group.at!==at) {
         this.scheduleChord(row,group,pattern,clip,chase)
         group=null
       }
       group??={at,offset,notes:[]}
-      group.notes.push({s,end,note:pitch(s),elapsed,startPitch})
+      group.notes.push({s,end,note:pitch(s),elapsed,startPitch,onset,glide,lead})
     }
     if(group)this.scheduleChord(row,group,pattern,clip,chase)
   }
@@ -181,15 +181,15 @@ export class Engine {
       const destinations=notes.filter(({s})=>s.slide).map(({s,note})=>({id:s.id,pitch:note,glideFrom:parents?.get(s.id)??s.glideFrom}))
       links=matchVoices(sources,destinations)
     }
-    for (const {s,end,note,elapsed,startPitch} of notes) {
+    for (const {s,end,note,elapsed,startPitch,onset,glide,lead} of notes) {
       const id=++this.noteId, from=links?.get(s.id)
-      const duration=end-at+elapsed, glide=s.glide??defaultChordGlide
       const glideStart=from?.pitch??startPitch
+      const duration=end-at+elapsed
       const event={
         type:from?'noteTransition':'noteOn',offset,id,note,
         velocity:Math.min(1,(clip?.velocity??100)/100*s.velocity/127*(s.velocityScale??1)*(s.accent?1.18:1)),
         accent:s.accent,slide:s.slide||undefined,glideSteps:s.glide,
-        curve:s.curve,expression:s.expression,bend:s.bend,duration,elapsedSteps:elapsed
+        curve:s.curve,expression:s.expression,bend:s.bend,duration,elapsedSteps:elapsed,articulationDelaySteps:lead
       }
       if(row.polyphonic) {
         event.priority=from?1:3
@@ -204,7 +204,7 @@ export class Engine {
       const endPitch=glideStart!==undefined&&glide>duration
         ?glideStart+(note-glideStart)*curvedProgress(duration/glide,s.curve??1)
         :note
-      row.pending.push({id,end,pattern,clip:clip?.id,start:Math.floor(s.start),source:s.id,endPitch:endPitch+(s.bend||0)})
+      row.pending.push({id,end,pattern,clip:clip?.id,start:Math.floor(onset),source:s.id,endPitch:endPitch+(s.bend||0)})
     }
   }
 

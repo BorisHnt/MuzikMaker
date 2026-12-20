@@ -49,7 +49,8 @@ export function editing(p,ui) {
   const t=p.tracks[ui.row]
   const c=ui.view==='arranger' && ui.editor==='clip' && byId(t,ui.clip)
   const length=c?.period??midiPeriod(p,t)
-  return c||length!==p.length?{...p,pattern:c?.pattern??p.pattern,length}:p
+  return c||length!==p.length?{...p,pattern:c?.pattern??p.pattern,length,
+    rollOrigin:c?c.start-c.offset:0,gridLength:p.gridLength??p.length}:p
 }
 
 export function demo() {

@@ -11,7 +11,7 @@ import { byId, endOf, localStep, MAX_MIDI_NOTES, MAX_PATTERNS, midiPeriod, patte
 import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
 import { views, format } from './views.js'
 import { keys, root, newNote, putNote, editRoll, quantize, unlinkRollGlide } from './piano.js'
-import { defaultChordGlide, isPolyphonic, newChordGlide, removeNote, renewNoteIds, setGlideLink } from './voice-leading.js'
+import { defaultChordGlide, isPolyphonic, millisPerStep, newChordGlide, removeNote, renewNoteIds, setGlideLink } from './voice-leading.js'
 import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './genome.js'
 import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
@@ -432,7 +432,7 @@ main.onclick=e=>{
     case 'quantize': if(!quantize(editProject(),ui))return notify('Quantize would overlap identical pitches');break
     case 'noteSlide': selected.slide=!selected.slide;selected.glide??=newChordGlide;ui.lane='pitch';break
     case 'hearPitch':
-      if(selected)hearPitch(t,selected,el.dataset.startPitch)
+      if(selected)hearPitch(t,selected,el.dataset.startPitch,el.dataset.glideSteps)
       return
     case 'chordGlide': {
       if(!selected||!isPolyphonic(t))return
@@ -444,7 +444,7 @@ main.onclick=e=>{
     }
     case 'chordGlideTiming': {
       if(!selected||!isPolyphonic(t))return
-      for(const n of listNotes)if(n.start===selected.start&&n.slide) {
+      for(const n of listNotes)if(n.start===selected.start&&n.slide&&!n.glideFrom) {
         n.glide=selected.glide??defaultChordGlide
         n.curve=selected.curve??1
       }
@@ -834,7 +834,7 @@ function stopAudition() {
   for(const {track,id} of auditionNotes)audio.send({live:{track,event:{type:'noteOff',id}}})
   auditionNotes=[]
 }
-async function hearPitch(t,note,source) {
+async function hearPitch(t,note,source,steps) {
   if(playing)return notify('Pause playback to hear the selected pitch')
   if(!await activate()||playing)return
   stopAudition()
@@ -843,13 +843,14 @@ async function hearPitch(t,note,source) {
   const transpose=clip?.transpose??0
   const pitch=Math.min(127,Math.max(0,note.note+note.detune+transpose))
   const velocity=Math.min(1,note.velocity/127*(note.velocityScale??1)*(clip?.velocity??100)/100)
-  const stepMs=240000/p.bpm/p.division
-  const glideSteps=note.glide??defaultChordGlide
-  const duration=note.bend?note.duration:glideSteps
+  const stepMs=millisPerStep(p)
+  const glideSteps=steps===undefined?note.glide??defaultChordGlide:Number(steps)
+  const lead=note.glideFrom&&steps!==undefined?glideSteps:0
+  const duration=note.bend?lead+note.duration:glideSteps
   const play=event=>audio.send({live:{track:t.id,event}})
   const finish=type=>{
     const next=uid()
-    play({type,id:next,fromId:id,note:pitch,velocity,glideSteps,duration,bend:note.bend,curve:note.curve})
+    play({type,id:next,fromId:id,note:pitch,velocity,glideSteps,duration,articulationDelaySteps:lead,bend:note.bend,curve:note.curve})
     auditionNotes=[{track:t.id,id:next}]
     auditionTimer=setTimeout(stopAudition,Math.max(450,duration*stepMs+180))
   }

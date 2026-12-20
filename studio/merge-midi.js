@@ -7,17 +7,19 @@ function flattenNotes(track,clips,start,transpose,velocity) {
   const entries=[],sources=new Map()
   for(const clip of clips) {
     const notes=track.patterns[clip.pattern]
-    const outgoing=isPolyphonic(track)?glideRoutes(notes).outgoing:new Map()
+    const {outgoing,onsets}=isPolyphonic(track)?glideRoutes(notes):{outgoing:new Map(),onsets:new Map()}
     for(let cycle=-clip.offset;cycle<clip.length;cycle+=clip.period)for(const original of notes) {
       if(original.start>=clip.period)continue
       const at=cycle+original.start
+      if(at>=clip.length)continue
       const linked=outgoing.get(original.id)
       const finish=linked?.start<clip.period&&cycle+linked.start<clip.length
-        ?linked.start:naturalEnd(original,clip.period)
+        ?onsets.get(linked.id)??linked.start:naturalEnd(original,clip.period)
       const begin=Math.max(0,at),end=Math.min(clip.length,cycle+finish)
       if(end<=begin)continue
       if(entries.length>=MAX_MIDI_NOTES)throw Error(`The merged clip exceeds ${MAX_MIDI_NOTES} notes`)
-      const note={...original,id:uid(),start:clip.start-start+begin,duration:end-begin}
+      const writtenEnd=Math.min(clip.length,cycle+naturalEnd(original,clip.period))
+      const note={...original,id:uid(),start:clip.start-start+begin,duration:writtenEnd-begin}
       const preRoll=(original.preRoll??0)+begin-at
       if(preRoll)note.preRoll=preRoll
       if(clip.transpose!==transpose) {

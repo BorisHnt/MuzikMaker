@@ -134,8 +134,9 @@ test('Explicit glide links carry across a loop and are chased only from notes th
   assert.deepEqual(events.at(-1),['noteOn',60,0])
 })
 
-test('Directed glide links bridge gaps and hand off overlaps without changing written note lengths',()=>{
+test('Directed glides start at the source end and arrive at the written destination',()=>{
   const {p,t}=song('nexus-f4')
+  p.swing=25
   const short=newNote(0,60),overlap=newNote(0,67,3)
   const down={...newNote(2,58),slide:true,glideFrom:overlap.id}
   const up={...newNote(2,70),slide:true,glideFrom:short.id}
@@ -143,13 +144,18 @@ test('Directed glide links bridge gaps and hand off overlaps without changing wr
   const e=new Engine(48000),out=block()
   e.update(p)
   const synth=e.tracks.get(t.id).units.get(t.id),events=[],onEvent=synth.onEvent.bind(synth)
-  synth.onEvent=event=>{events.push([event.type,event.note,event.fromId,e.frame+event.offset]);onEvent(event)}
-  while(e.frame<6500)e.render(out,true)
-  assert.equal(events.length,2)
+  synth.onEvent=event=>{events.push([event.type,event.note,event.fromId,e.frame+event.offset,event.glideSteps]);onEvent(event)}
+  while(e.frame<8000)e.render(out,true)
+  assert.deepEqual(events.filter(([type])=>type==='noteTransition'),[
+    ['noteTransition',70,1,7500,.75]
+  ])
+  const ramp=synth.voices.find(v=>v.target===70)
+  assert.ok(ramp.note>60&&ramp.note<70)
   while(e.frame<12100)e.render(out,true)
   assert.deepEqual(events.filter(([type])=>type==='noteTransition'),[
-    ['noteTransition',58,2,12000],['noteTransition',70,1,12000]
+    ['noteTransition',70,1,7500,.75],['noteTransition',58,2,12000,0]
   ])
+  assert.equal(ramp.note,70)
   assert.deepEqual(t.patterns[0].map(n=>n.duration),[1,3,1,1])
 })
 
@@ -168,13 +174,13 @@ test('Seeking to or into a glide restores its pitch trajectory for real oscillat
       if(index===0&&voice.target===74)heard.push({pitch:voice.note,frequency})
       return phase(voice,index,frequency)
     }
-    for(const [step,pitch] of [[4,62],[5,68],[7,74]]) {
+    for(const [step,pitch] of [[1,62],[2,66],[3,70],[4,74],[7,74]]) {
       heard.length=0
       e.seek(step)
       e.render(out,true)
       assert.equal(heard.length,128)
       assert.ok(Math.abs(heard[0].pitch-pitch)<.003,fs+' Hz, step '+step)
-      if(step<6)assert.ok(heard.at(-1).frequency>heard[0].frequency)
+      if(step<4)assert.ok(heard.at(-1).frequency>heard[0].frequency)
     }
   }
 })

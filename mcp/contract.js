@@ -16,8 +16,8 @@ const clipFields = {
 }
 const noteFields = {
   start:num('Start in sequencer steps'),note:int('MIDI pitch 0–127'),duration:num('Length in steps'),
-  velocity:int('1–127'),slide:bool,glide:num('Glide length 0–8 steps'),
-  glideFrom:{type:['string','null'],description:'Optional source note UUID or alias for a polyphonic slide. Null uses automatic chord voice leading.'},
+  velocity:int('1–127'),slide:bool,glide:num('Automatic glide length, 0–8 steps'),
+  glideFrom:{type:['string','null'],description:'Source note UUID or alias for a directed polyphonic glide. The slide plays from the end of the source to the start of the destination. Null uses automatic chord voice leading.'},
   bend:num('Final pitch offset in semitones -12 to 12'),curve:num('Glide shape 0–1'),
   expression:num('Final volume fraction 0–1'),accent:bool,detune:num('Pitch offset in semitones')
 }
@@ -48,7 +48,7 @@ export const operations = [
   op('edit_glide_links',{track,pattern,length:int('Pattern cycle length, defaults to the MIDI pattern period. A source may be reused for several destinations.'),
     links:{type:'array',minItems:1,maxItems:64,items:obj({
       from:{type:['string','null'],description:'Source note UUID or alias. Null removes the destination’s link and disables its glide.'},
-      to:str('Destination note UUID or alias'),glide:num('Optional glide length in steps'),curve:num('Optional curve, 0 to 1')
+      to:str('Destination note UUID or alias'),glide:num('Optional timing in steps if this note later uses automatic glide'),curve:num('Optional curve, 0 to 1')
     },['from','to'])}},['track','pattern','links']),
   op('set_steps',{track,pattern,steps:{type:'array',maxItems:32,items:obj(drumFields,['step','on'])},
     replace:{...bool,description:'True clears steps before applying the batch. Default false.'}},['track','pattern','steps']),

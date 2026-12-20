@@ -1,5 +1,6 @@
 export const defaultChordGlide = .5
 export const newChordGlide = 3
+export const millisPerStep=p=>240000/p.bpm/p.division
 export const touches = (end,start) => Math.abs(end-start)<1e-6
 export const isPolyphonic = t => !('legato' in t.params)&&!(t.params.schemaVersion===2&&t.params.voiceMode>0)
 export const curvedProgress = (time,curve) => time+curve*(time*time*(3-2*time)-time)
@@ -13,7 +14,8 @@ export const canLinkGlide = (source,destination,length) =>
 // the first branch unless its link explicitly starts from another branch.
 export function glideRoutes(notes) {
   const starts=new Map(notes.map(n=>[n.id,n.start]))
-  const outgoing=new Map(),parents=new Map(),redirect=new Map()
+  const outgoing=new Map(),parents=new Map(),onsets=new Map(),redirect=new Map()
+  const byId=new Map(notes.map(n=>[n.id,n]))
   const links=notes.filter(n=>n.slide&&starts.get(n.glideFrom)<n.start)
     .sort((a,b)=>a.start-b.start||a.note-b.note)
   function current(id) {
@@ -27,6 +29,8 @@ export function glideRoutes(notes) {
     while(i<links.length&&links[i].start===at) {
       const n=links[i++],source=current(n.glideFrom)
       parents.set(n.id,source)
+      const previous=byId.get(source)
+      onsets.set(n.id,Math.min(n.start,previous.start+previous.duration))
       if(!first.has(source))first.set(source,n)
     }
     for(const [source,n] of first) {
@@ -34,7 +38,7 @@ export function glideRoutes(notes) {
       redirect.set(source,n.id)
     }
   }
-  return {outgoing,parents}
+  return {outgoing,parents,onsets}
 }
 
 export function removeGlideLink(note) {
@@ -50,7 +54,6 @@ export function removeNote(notes,index) {
 export function setGlideLink(source,note) {
   note.slide=true
   note.glideFrom=source.id
-  note.glide??=newChordGlide
 }
 
 const byPitch = (a,b) => a.pitch-b.pitch||(a.id<b.id?-1:Number(a.id>b.id))
@@ -104,15 +107,18 @@ export function matchVoices(sources,destinations) {
 // Reconstruct the start pitch from the score for drawing, audition and seeking.
 export function glidePlan(list,length,{pitch=n=>n.note+n.detune,time=step=>step,wrap=true}={}) {
   const links=new Map(),groups=new Map(),pitches=new Map()
-  const {outgoing,parents}=glideRoutes(list)
+  const {outgoing,parents,onsets}=glideRoutes(list)
+  const onset=n=>onsets.get(n.id)??n.start
+  const glide=n=>n.glideFrom?time(n.start)-time(onset(n)):n.glide??defaultChordGlide
   const end=n=>{
     const next=outgoing.get(n.id)
-    return next?.start<length?next.start:naturalEnd(n,length)
+    if(next?.start<length)return onset(next)
+    return naturalEnd(n,length)
   }
   const notes=list.filter(n=>n.start<length)
   for(const n of notes) {
-    if(!groups.has(n.start))groups.set(n.start,[])
-    groups.get(n.start).push(n)
+    if(!groups.has(onset(n)))groups.set(onset(n),[])
+    groups.get(onset(n)).push(n)
   }
   const endings=new Map()
   const timeKey=value=>Math.round(value*1e6)
@@ -130,15 +136,15 @@ export function glidePlan(list,length,{pitch=n=>n.note+n.detune,time=step=>step,
       for(const [id,source] of matchVoices(sources,targets))links.set(id,source)
     }
     for(const n of chord) {
-      const source=links.get(n.id),target=pitch(n),duration=time(end(n))-time(n.start)
-      const glide=n.glide??defaultChordGlide
-      const reached=source&&duration<glide
-        ?source.pitch+(target-source.pitch)*curvedProgress(duration/glide,n.curve??1)
+      const source=links.get(n.id),target=pitch(n),duration=time(end(n))-time(onset(n))
+      const durationOfGlide=glide(n)
+      const reached=source&&duration<durationOfGlide
+        ?source.pitch+(target-source.pitch)*curvedProgress(duration/durationOfGlide,n.curve??1)
         :target
       pitches.set(n.id,reached+(n.bend??0))
     }
   }
-  return {links,end}
+  return {links,end,onset,glide}
 }
 
 // New event IDs must carry the links when an independent pattern is created.
