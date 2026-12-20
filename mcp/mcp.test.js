@@ -95,3 +95,26 @@ test('Morphogen presets, genetic edits and free-form clips work in the same MCP 
   assert.equal(info.detail.lanes[0].target,t.id+'/morph')
   assert.deepEqual(t.clips.map(c=>[c.start,c.length,c.transpose]),[[3,7,0],[25,13,12]])
 })
+
+test('Replacing instruments preserves clips, effects, and mix while converting patterns explicitly',async()=>{
+  const p=demo(), old=p.tracks[0]
+  p.lanes=[]
+  const {revision}=await projectInfo(p)
+  const type='morphogen-bz'
+  const operation={op:'replace_instrument',track:old.id,type}
+  await assert.rejects(editProject(p,{revision,operations:[operation]}),/requires converting/)
+  const synth=await editProject(p,{revision,operations:[{...operation,convert:true}]})
+  const t=synth.project.tracks[0]
+  assert.equal(t.id,old.id)
+  assert.deepEqual(t.fx,old.fx)
+  assert.equal(t.clips[0].pattern,old.clips[0])
+  assert.deepEqual(t.patterns[0].map(n=>n.start),[0,4,8,12])
+  assert.equal(t.genomes.length,2)
+  const next=await editProject(synth.project,{revision:synth.revision,operations:[
+    {op:'replace_instrument',track:t.id,type:'pulse-b1'}
+  ]})
+  assert.deepEqual(next.project.tracks[0].patterns,t.patterns)
+  assert.deepEqual(next.project.tracks[0].clips,t.clips)
+  assert.equal(next.project.tracks[0].genomes,undefined)
+  assert.equal(next.project.tracks[0].params.schemaVersion,2)
+})

@@ -1,3 +1,4 @@
+import { replaceInstrument } from './replace-instrument.js'
 import { applyPulsePreset } from './pulse.js'
 import { harmonicKeys } from '../dsp/src/instruments/pulse-parameters.js'
 import { connectMCP } from './mcp-client.js'
@@ -218,7 +219,7 @@ function release(key) {
   audio.send({live:{track:voice.track,event:{type:'noteOff',id:voice.id}}})
   lightKeys()
   const t=p.tracks.find(t=>t.id===voice.track)
-  if(voice.record && t?.patterns[voice.record.pattern]) {
+  if(voice.record && t && isSynth(t) && t.patterns[voice.record.pattern]) {
     const {start,period}=voice.record
     const length=Math.max(1,Math.min(period,Math.round(elapsed-voice.record.elapsed)))
     const note=newNote(start,voice.note,length)
@@ -487,6 +488,28 @@ main.onclick=e=>{
         ui.row=p.tracks.length-1
         requestAnimationFrame(()=>main.querySelector('[data-row="'+ui.row+'"]')?.scrollIntoView({block:'nearest'}))
       })
+    case 'replaceInstrument': {
+      const synth=isSynth(t)
+      const candidates=Object.keys(instruments).filter(type=>type!==t.type)
+      candidates.sort((a,b)=>Number(Object.hasOwn(synths,a)!==synth)-Number(Object.hasOwn(synths,b)!==synth))
+      const choices=candidates.map(type=>{
+        const isMelodic=Object.hasOwn(synths,type)
+        const conversion=synth===isMelodic?'':isMelodic?' · Convert hits to notes':' · Convert notes to hits'
+        return [type,(isMelodic?'Synth / ':'Drum / ')+modules.get(type).name+conversion]
+      })
+      return choose('Replace '+t.name,choices,type=>{
+        try {
+          const index=p.tracks.findIndex(track=>track.id===t.id)
+          if(index<0)throw Error('Track no longer exists')
+          if(p.tracks[index].type!==t.type)throw Error('Instrument changed · Open Replace again')
+          if(ui.chord===t.id)stopChord()
+          for(const [key,voice] of held)if(voice.track===t.id)release(key)
+          replaceInstrument(p,t.id,type,{convert:true})
+          if(ui.row===index){ui.note=null;ui.laneId=null}
+          notify('Instrument replaced · Undo to restore')
+        } catch(error) {notify(error.message)}
+      })
+    }
     case 'fx':
       if(t.fx.length>=8) return notify('Maximum 8 effects per track')
       return choose('Add effect',[...modules.values()].filter(m=>m.kind==='effect'&&(p.tracks.length>1||m.id!=='pulse-sc1')).map(m=>[m.id,m.name]),id=>{

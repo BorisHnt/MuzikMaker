@@ -117,7 +117,7 @@ function rack(p,ui) {
         </div>${ui.lab===t.id?laboratory(t):''}`:''}
       ${tools?`<div class="rack-tools"><div class="strip">
         ${fx?`<strong>${model(u)}</strong><button data-act="fold">${expanded?'Collapse':'Expand'}</button>`:
-        `<button data-act="rename" title="Rename track">${name(t)} ✎</button>${ms(t)}<button data-act="fx">+ Effect</button>`}
+        `<button data-act="rename" title="Rename track">${name(t)} ✎</button>${ms(t)}<button data-act="replaceInstrument">Replace</button><button data-act="fx">+ Effect</button>`}
         ${moves(fx?i:r,fx?t.fx.length:p.tracks.length)}
         <button data-act="tools">Done</button>
       </div><div class="params">${controls(u)}</div></div>`:''}

@@ -43,6 +43,7 @@ function trackRow(t,r,p,ui) {
       <button data-act="solo" aria-label="Solo ${esc(t.name)}" aria-pressed="${t.solo}">S</button>
       <button data-act="tap" title="Audition ${esc(t.name)}">▶</button>
       <i><b data-level="${t.id}"></b></i>
+      <button data-act="replaceInstrument" title="Replace instrument" aria-label="Replace instrument on ${esc(t.name)}">↔</button>
       <button data-act="remove" aria-label="Delete track ${esc(t.name)}"
         title="${p.tracks.length===1?'Keep at least one track':'Delete track and its clips'}"
         ${p.tracks.length===1?'disabled':''}>×</button></div>

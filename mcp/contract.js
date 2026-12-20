@@ -28,6 +28,8 @@ const genome = obj({
 export const operations = [
   op('set_tempo',{bpm:{type:'number',minimum:40,maximum:240}},['bpm']),
   op('add_track',{type:str('Instrument module ID from list_modules'),alias:str('Optional batch-local alias'),name:str('Track name')},['type']),
+  op('replace_instrument',{track,type:str('New instrument module ID'),
+    convert:{...bool,description:'Opt into conversion between synth notes and drum steps. Clips, effects and mixer settings stay on the track.'}},['track','type']),
   op('add_effect',{track,type:str('Effect module ID'),alias:str('Optional batch-local alias'),source:track},['track','type']),
   op('set_parameter',{unit:str('Instrument/effect UUID or batch-local alias'),parameter:str('Parameter key'),value:num('Value in the engine units')},['unit','parameter','value']),
   op('set_parameters',{unit:str('Module UUID or alias'),parameters:{type:'array',minItems:1,maxItems:64,

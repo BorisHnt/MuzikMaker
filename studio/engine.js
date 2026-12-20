@@ -43,7 +43,7 @@ export class Engine {
       }
       const units = new Map()
       for(const u of [t,...t.fx]) {
-        const old = row.units.get(u.id)
+        const old = oldRow?.units.get(u.id)
         const dsp = old?.id===u.type ? old : createModule(u.type,{sampleRate:this.rate,params:u.params})
         dsp.preset(u.params)
         if(u.type==='morphogen-bz') {

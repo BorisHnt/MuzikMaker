@@ -1,3 +1,4 @@
+import { replaceInstrument } from './replace-instrument.js'
 import { pulsePresets } from '../dsp/src/instruments/pulse-parameters.js'
 import { applyPulsePreset } from './pulse.js'
 import { applyPad, genetics, loadGenome, modes, pads, saveGenome } from './genome.js'
@@ -115,6 +116,9 @@ export async function editProject(current,args) {
         getTrack(a.track).name=a.name
         break
       }
+      case 'replace_instrument':
+        replaceInstrument(p,getTrack(a.track).id,a.type,{convert:a.convert===true})
+        break
       case 'remove_track': {
         const t=getTrack(a.track)
         check(p.tracks.length>1,'Keep at least one track')
