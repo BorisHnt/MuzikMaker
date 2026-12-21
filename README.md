@@ -73,7 +73,7 @@ Quatre presets servent de points de départ. Le bouton **Legacy** rappelle le mo
 
 ### Nexus F‑4 V2
 
-**Harmonic Network** combine quatre opérateurs à enveloppes AHDSR, douze algorithmes et six presets. En plus de la PM, la matrice audio propose une FM through-zero et la modulation en anneau. Les boucles instantanées sont refusées. Régler **1 sample** sur la liaison de retour pour créer un feedback borné. Les changements de topologie sont pris en compte au prochain déclenchement de chaque voix.
+**Harmonic Network** combine quatre opérateurs à enveloppes AHDSR, douze algorithmes et trente presets. Le menu **Preset** regroupe les sons par famille, notamment Lead, Pluck, Pad, Bass, Keys, Bells, Rhythmic et Texture. En plus de la PM, la matrice audio propose une FM through-zero et la modulation en anneau. Les boucles instantanées sont refusées. Régler **1 sample** sur la liaison de retour pour créer un feedback borné. Les changements de topologie sont pris en compte au prochain déclenchement de chaque voix.
 
 Le **Spectral Field** montre la FFT du signal de sortie. **Brightness** affiche la part d’énergie mesurée au-dessus de 2 kHz. Les anciens projets démarrent en Legacy. La V2 tourne à 1×.
 

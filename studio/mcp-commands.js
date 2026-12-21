@@ -1,7 +1,7 @@
 import { extraOperation, removeTracks } from './mcp-project-ops.js'
 import { removeNote, replaceGlideSources } from './voice-leading.js'
 import { applyNexusAlgorithm, applyNexusPreset } from './nexus.js'
-import { nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
+import { nexusPresetGroups, nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
 import { algorithms as nexusAlgorithms } from '../dsp/src/instruments/nexus-graph.js'
 import { applyAtlasPreset, atlasScene } from './atlas.js'
 import { atlasPresets } from '../dsp/src/instruments/atlas-parameters.js'
@@ -33,7 +33,7 @@ export function catalogInfo(args={}) {
     const about={id:m.id,name:m.name,kind:m.kind}
     if(m.id==='pulse-b1')about.presets=Object.keys(pulsePresets)
     if(m.id==='atlas-s2')about.presets=Object.keys(atlasPresets)
-    if(m.id==='nexus-f4')Object.assign(about,{presets:Object.keys(nexusPresets),algorithms:nexusAlgorithms.map(([name],index)=>({id:index+1,name}))})
+    if(m.id==='nexus-f4')Object.assign(about,{presets:Object.keys(nexusPresets),preset_groups:nexusPresetGroups,algorithms:nexusAlgorithms.map(([name],index)=>({id:index+1,name}))})
     if(m.id==='morphogen-bz')Object.assign(about,{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))})
     return args.compact?about:{...about,parameters:m.parameters,preset:m.preset}
   })

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { createModule, catalog } from '../dsp/src/index.js'
 import { algorithmPatch, algorithms, compileNexusGraph } from '../dsp/src/instruments/nexus-graph.js'
-import { nexusLegacy } from '../dsp/src/instruments/nexus-parameters.js'
+import { nexusLegacy, nexusPresetGroups, nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
 import { demo, track, validate } from './project.js'
-import { editProject, projectInfo } from './mcp-commands.js'
+import { catalogInfo, editProject, projectInfo } from './mcp-commands.js'
+import { activeNexusPreset, applyNexusPreset, nexusPresetParams } from './nexus.js'
 import { spectrumAnalyzer } from './spectral-field.js'
 
 const preset=catalog.find(m=>m.id==='nexus-f4').preset
@@ -42,6 +43,70 @@ test('All 12 algorithms have carriers, compile and render across 64/128/256-fram
     assert.ok(out.every(c=>c.every(x=>Number.isFinite(x)&&Math.abs(x)<4)))
     assert.equal(nx.faults,0)
   }
+})
+
+test('The grouped factory presets validate, stay distinct and render at 44.1 and 48 kHz',()=>{
+  const names=Object.values(nexusPresetGroups).flat()
+  assert.deepEqual(new Set(names),new Set(Object.keys(nexusPresets)))
+  const t=track('nexus-f4',4),project={...demo(),tracks:[t]},fingerprints=new Set()
+  for(const name of names) {
+    applyNexusPreset(t,name)
+    assert.equal(activeNexusPreset(t.params),name)
+    validate(project)
+    for(const rate of [44100,48000]) {
+      const instrument=make(t.params,rate),out=stereo(128)
+      const notes=t.params.voiceMode?[nexusPresets[name].category==='Bass'?35:64]:[48,55,62]
+      let peak=0
+      const hash=createHash('sha256')
+      for(let frame=0;frame<rate*1.35;frame+=128) {
+        const events=frame===0?notes.map((note,id)=>on(id,note)):
+          frame===Math.floor(rate/128)*128?notes.map((_,id)=>({type:'noteOff',offset:0,id})):[]
+        instrument.process([],out,events)
+        peak=Math.max(peak,instrument.peak)
+        if(rate===48000)for(const channel of out)hash.update(Buffer.from(channel.buffer))
+      }
+      assert.equal(instrument.faults,0,name)
+      assert.ok(peak>.008&&peak<.95,name+' peak '+peak+' at '+rate+' Hz')
+      if(rate===48000)fingerprints.add(hash.digest('hex'))
+    }
+  }
+  assert.equal(fingerprints.size,names.length)
+})
+
+test('Plucks decay while held and pads build slowly with a long release',()=>{
+  const rate=48000,block=128
+  function sectionRms(name) {
+    const unit=make(nexusPresetParams(name),rate),out=stereo(block)
+    const windows=[[0,.25],[1,1.5],[2,2.5]].map(([start,end])=>({start:start*rate,end:end*rate,sum:0,count:0}))
+    const release=Math.floor(1.5*rate/block)*block
+    for(let frame=0;frame<2.5*rate;frame+=block) {
+      const events=frame===0?[on(1,60)]:frame===release?[{type:'noteOff',offset:0,id:1}]:[]
+      unit.process([],out,events)
+      const window=windows.find(w=>w.start<=frame&&w.end>frame)
+      if(window)for(const channel of out)for(const sample of channel){window.sum+=sample*sample;window.count++}
+    }
+    return windows.map(w=>Math.sqrt(w.sum/w.count))
+  }
+  for(const name of nexusPresetGroups.Pluck) {
+    const [attack,sustain]=sectionRms(name)
+    assert.ok(attack>.01&&sustain<attack*.08,name)
+  }
+  for(const name of nexusPresetGroups.Pad) {
+    const [attack,sustain,tail]=sectionRms(name)
+    assert.ok(sustain>attack*2&&tail>sustain*.02,name)
+  }
+})
+
+test('MCP lists the preset families and applies a new patch by its catalogue name',async()=>{
+  const [info]=catalogInfo({module:'nexus-f4',compact:true})
+  assert.deepEqual(info.preset_groups,nexusPresetGroups)
+  assert.ok(info.presets.includes('Polar Drift'))
+  const p=demo(),{revision}=await projectInfo(p)
+  const {project}=await editProject(p,{revision,operations:[
+    {op:'add_track',type:'nexus-f4',alias:'pad'},
+    {op:'set_nexus_preset',track:'pad',preset:'Polar Drift'}
+  ]})
+  assert.deepEqual(project.tracks.at(-1).params,nexusPresetParams('Polar Drift'))
 })
 
 test('Cycles require a one-sample return and live voices keep their graph until the next attack',()=>{

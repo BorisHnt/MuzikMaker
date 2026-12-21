@@ -1,10 +1,10 @@
 import { algorithmPatch, algorithms, compileNexusGraph, routeKeys, routeModes } from '../dsp/src/instruments/nexus-graph.js'
 import { DCBlock, db } from '../dsp/src/core.js'
 import { SVF } from '../dsp/src/svf.js'
-import { nexusBeats, nexusLfoKeys, nexusOperatorKeys, nexusPresets, nexusRouteKeys } from '../dsp/src/instruments/nexus-parameters.js'
+import { nexusBeats, nexusLfoKeys, nexusOperatorKeys, nexusPresetGroups, nexusPresets, nexusRouteKeys } from '../dsp/src/instruments/nexus-parameters.js'
 import { displayWave } from '../dsp/src/instruments/pulse-osc.js'
 import { spectrumAnalyzer } from './spectral-field.js'
-import { nexusPresetParams } from './nexus.js'
+import { activeNexusPreset, nexusPresetParams } from './nexus.js'
 import { modules } from './project.js'
 
 const spec=modules.get('nexus-f4').parameters
@@ -12,7 +12,7 @@ const colors=['#7694ff','#74e9b3','#dadceb','#ff6a91']
 const oscillatorShapes=[0,3,1]
 const names=['01','02','03','04']
 const positions=[[296,249],[126,249],[200,187],[76,187]]
-const presets=Object.keys(nexusPresets)
+const presets=Object.values(nexusPresetGroups).flat()
 const svgNamespace='http://www.w3.org/2000/svg'
 const selectedFill='#252a3b',inactiveFill='#0d1017',inactiveStroke='#2a2e3c'
 const clamp=(v,min=0,max=1)=>Math.min(max,Math.max(min,v))
@@ -224,11 +224,13 @@ export function mountNexusFace(panel,t,core,library,actions) {
   function choosePreset(name) {
     if(name)change(nexusPresetParams(name))
   }
-  const currentPreset=()=>presets.find(name=>Object.entries(nexusPresetParams(name)).every(([k,v])=>p[k]===v))
+  const currentPreset=()=>activeNexusPreset(p)
   const presetButton=button('Choose Nexus preset',[272,14,219,49],anchor=>{
     const current=currentPreset()
     const el=editor(anchor,'Preset',`<label>Sound<select data-nexus-preset><option value="">Custom</option>
-      ${presets.map(name=>`<option ${name===current?'selected':''}>${name}</option>`).join('')}</select></label>`)
+      ${Object.entries(nexusPresetGroups).map(([category,names])=>`<optgroup label="${category}">
+        ${names.map(name=>`<option ${name===current?'selected':''}>${name}</option>`).join('')}
+      </optgroup>`).join('')}</select></label>`)
     wirePicker(el,'data-nexus-preset',name=>{choosePreset(name);closeEditor();anchor.focus({preventScroll:true})})
   })
   for(const [i,direction] of [-1,1].entries())button(i?'Next preset':'Previous preset',[491+22*i,14,22,49],()=>{
@@ -559,7 +561,7 @@ export function mountNexusFace(panel,t,core,library,actions) {
 
   function refresh() {
     const current=currentPreset(),matching=algorithm()
-    text(5,current==='Ion Chamber'?'PRESET / METALLIC':'PRESET')
+    text(5,current?'PRESET / '+nexusPresets[current].category.toUpperCase():'PRESET')
     text(6,(current??'Custom').toUpperCase())
     presetButton.title='Preset '+(current??'Custom')+' · choose sound'
     text(33,matching>=0?'ALG '+padded(matching+1)+' / 12':'CUSTOM / 12')

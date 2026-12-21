@@ -3,9 +3,15 @@ import { nexusPresets } from '../dsp/src/instruments/nexus-parameters.js'
 import { modules } from './project.js'
 
 const spec=modules.get('nexus-f4')
-export const nexusPresetParams=name=>{
-  const preset=nexusPresets[name]
-  return {...spec.preset,...algorithmPatch(preset.algorithm),...preset.patch}
+const resolvedPresets=new Map(Object.entries(nexusPresets).map(([name,{algorithm,patch}])=>{
+  const params={...spec.preset,...algorithmPatch(algorithm),...patch}
+  return [name,{params,entries:Object.entries(params)}]
+}))
+
+export const nexusPresetParams=name=>({...resolvedPresets.get(name).params})
+
+export function activeNexusPreset(params) {
+  for(const [name,{entries}] of resolvedPresets)if(entries.every(([key,value])=>params[key]===value))return name
 }
 
 export function applyNexusPreset(t,name) {
