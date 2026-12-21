@@ -36,7 +36,10 @@ header{background:var(--panel);border-radius:16px 16px 0 0;padding:0 18px}
   display:flex;align-items:center
 }
 .transport{height:61px;border-bottom:1px solid var(--line);gap:12px}
-h1{font-size:26px;gap:8px;flex:1}
+.branding{flex:1;min-width:0}
+h1{font-size:26px;gap:8px}
+#project-title{display:block;width:100%;max-width:250px;height:20px;padding:0 3px;border-bottom:1px solid var(--line);font-size:11px}
+#project-title::placeholder{color:var(--quiet)}
 .controls{gap:6px}
 .controls button{width:34px;height:32px;padding:0;border-radius:4px;display:grid;place-items:center;background:#222a2b}
 .controls i{display:block;width:12px;height:12px;border-radius:1px;background:var(--paper)}

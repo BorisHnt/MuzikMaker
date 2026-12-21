@@ -58,7 +58,7 @@ export async function projectInfo(p,args={}) {
   const destination=id=>specs.get(id)
   const lanes=(p.lanes||[]).filter(l=>!filtered||destination(l.target)?.row===row)
   const result={
-    revision:await revision(p),bpm:p.bpm,swing:p.swing,length:p.length,division:p.division,master:p.master,pattern:p.pattern,song:p.song,
+    revision:await revision(p),title:p.title??'',bpm:p.bpm,swing:p.swing,length:p.length,division:p.division,master:p.master,pattern:p.pattern,song:p.song,
     slots:Math.ceil(songLength(p)/p.length),arrangement:p.arrangement,
     tracks:(filtered?[t]:p.tracks).map(({patterns,genomes,child,...state})=>{
       const patternCounts=patterns.map(a=>!a?0:isSynth(state)?a.length:a.filter(s=>s.on).length)

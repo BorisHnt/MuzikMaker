@@ -8,7 +8,7 @@ import { connectMCP } from './mcp-client.js'
 import { editProject as remoteEdit, projectInfo, catalogInfo, readAutomation, revision } from './mcp-commands.js'
 import { bindTimeline } from './arrange-controls.js'
 import { byId, endOf, localStep, MAX_MIDI_NOTES, MAX_PATTERNS, midiPeriod, patternCount, patternName, patternSpan, upgrade } from './timeline.js'
-import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_TRACKS } from './project.js'
+import { editing, selectPattern, demo, validate, instruments, isSynth, synths, track, modules, makeModule, emptyStep, uid, MAX_PROJECT_TITLE, MAX_TRACKS } from './project.js'
 import { views, format } from './views.js'
 import { keys, root, newNote, putNote, editRoll, mountNoteCut, quantize, unlinkRollGlide } from './piano.js'
 import { defaultChordGlide, glideSources, isPolyphonic, millisPerStep, newChordGlide, removeNote, renewNoteIds, replaceGlideSources, setGlideLink } from './voice-leading.js'
@@ -24,7 +24,7 @@ import { captureNotes, deleteSelectedNotes, noteCursor, pasteNotes, selectedNote
 import { mountRack, refreshPanel, meterRack } from './panels.js'
 
 const $ = s=>document.querySelector(s)
-const main = $('main'), dialog = $('dialog')
+const main = $('main'), dialog = $('dialog'), titleInput = $('#project-title')
 const key = 'muzikmaker.v1'
 const viewKey = 'muzikmaker.view'
 const audio = new Audio()
@@ -52,6 +52,8 @@ for(const t of p.tracks) for(const fx of t.fx) {
   if(['ferrum','dither-bx8'].includes(fx.type)) ui.open.add(fx.id)
 }
 last=JSON.stringify(p)
+titleInput.maxLength=MAX_PROJECT_TITLE
+titleInput.value=p.title??''
 
 function notify(message) {
   clearTimeout(timer)
@@ -60,7 +62,7 @@ function notify(message) {
   timer=setTimeout(()=>$('#notice').hidden=true,3500)
 }
 
-function commit(redraw=true,remember=true) {
+function commit(redraw=true,remember=true,{updateAudio=true}={}) {
   if(!p.song)pendingSeek=undefined
   else if(pendingSeek>=p.arrangement.length)position=elapsed=pendingSeek=0
   const next=JSON.stringify(p)
@@ -71,7 +73,7 @@ function commit(redraw=true,remember=true) {
       redo.length=0
     }
     last=next
-    audio.send({project:p})
+    if(updateAudio)audio.send({project:p})
     try {
       localStorage.setItem(key,next)
       $('#save').textContent='Saved locally'
@@ -84,11 +86,24 @@ function commit(redraw=true,remember=true) {
   }
 }
 
+function saveProjectTitle() {
+  if(titleInput.value===(p.title??''))return
+  const title=titleInput.value.replace(/[\u0000-\u001f\u007f]/g,'').trim()
+  titleInput.value=title
+  if(title===(p.title??''))return
+  if(title)p.title=title
+  else delete p.title
+  commit(false,true,{updateAudio:false})
+}
+titleInput.addEventListener('change',saveProjectTitle)
+window.addEventListener('pagehide',saveProjectTitle)
+
 function history(from,to) {
   if(!from.length) return
   stopChord()
   to.push(last)
   p=JSON.parse(from.pop())
+  titleInput.value=p.title??''
   commit(true,false)
 }
 
@@ -899,7 +914,12 @@ function download(content,filename,type) {
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-$('#download').onclick=()=>download(last,'MuzikMaker.json','application/json')
+$('#download').onclick=()=>{
+  saveProjectTitle()
+  const stem=(p.title??'').replace(/[<>:"/\\|?*]+/g,'-').replace(/^[.\s-]+|[.\s-]+$/g,'')
+  const name=[...stem].slice(0,56).join('').trimEnd()
+  download(last,(name?name+' - MuzikMaker':'MuzikMaker')+'.json','application/json')
+}
 $('#load').onclick=()=>$('#file').click()
 $('#file').onchange=async e=>{
   const file=e.target.files[0]
@@ -909,6 +929,7 @@ $('#file').onchange=async e=>{
     const next=validate(JSON.parse(await file.text()))
     transport(false,true)
     p=upgrade(next)
+    titleInput.value=p.title??''
     if(ui.view==='arranger')p.song=true
     ui.selected.clear();ui.at=0;ui.editor=null;ui.note=null;ui.barWidth=undefined
     commit()
