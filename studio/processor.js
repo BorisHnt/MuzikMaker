@@ -56,7 +56,10 @@ class Studio extends AudioWorkletProcessor {
             const voices=dsp.voices.reduce((n,v)=>n+Number(v.active),0)
             const scope=dsp.scope
             const spectrum=this.spectralFrame?Array.from(scope,(_,i)=>scope[(dsp.scopeAt+i)%scope.length]):null
-            effects[key]={voices,peak:dsp.peak,rate:sampleRate,spectrum}
+            const active=dsp.voices.find(v=>v.active)
+            const lfo=Array.from(dsp.globalLfoValues,(value,i)=>
+              dsp.p['lfo'+(i+1)+'Scope']&&active&&dsp.planCount?active.sources[i+1]:value)
+            effects[key]={voices,peak:dsp.peak,rate:sampleRate,spectrum,lfo}
           }
           if(dsp.id==='atlas-s2'&&dsp.p.schemaVersion===2) {
             const voices=dsp.voices.reduce((n,v)=>n+Number(v.active),0)

@@ -1,4 +1,4 @@
-import { nexusFace, wireNexus } from './nexus.js'
+import { mountNexusFace } from './nexus-face.js'
 import { atlasFace, wireAtlas } from './atlas.js'
 import { pulseFace, wirePulse } from './pulse.js'
 import { chromaFace, wireChroma } from './chroma.js'
@@ -33,7 +33,7 @@ function artwork(name) {
   return assets.get(name)
 }
 
-export async function mountRack(main,project,panelDetails,chromaActions) {
+export async function mountRack(main,project,panelDetails,panelActions) {
   const units=new Map(project.tracks.flatMap(t=>[t,...t.fx]).map(u=>[u.id,u]))
   for(const id of chromaViews.keys())if(!units.has(id))chromaViews.delete(id)
   await Promise.all([...main.querySelectorAll('.panel')].map(async (panel,index)=>{
@@ -43,16 +43,21 @@ export async function mountRack(main,project,panelDetails,chromaActions) {
       panel.innerHTML=chromaFace(open)
       if(open) {
         if(!chromaViews.has(u.id))chromaViews.set(u.id,{band:6})
-        wireChroma(panel,u,chromaViews.get(u.id),chromaActions)
+        wireChroma(panel,u,chromaViews.get(u.id),panelActions)
         for(const input of panel.querySelectorAll('[data-chroma-dial]'))drag(input,'dial')
       }
       return
     }
     const pulse=u.type==='pulse-b1', atlas=u.type==='atlas-s2', nexus=u.type==='nexus-f4'
-    if((pulse||atlas||nexus)&&u.params.schemaVersion===2) {
-      panel.innerHTML=pulse?pulseFace(u,project.bpm):atlas?atlasFace(u):nexusFace(u)
-      if(pulse)wirePulse(panel,u);else if(atlas)wireAtlas(panel,u);else wireNexus(panel,u)
-      for(const input of panel.querySelectorAll('.pulse-dial input,.atlas-dial input,.nexus-dial input'))drag(input,'dial')
+    if(nexus&&u.params.schemaVersion===2) {
+      const [core,library]=await Promise.all([artwork('nexus-v2-core'),artwork('nexus-v2-lib')])
+      if(panel.isConnected)mountNexusFace(panel,u,core,library,panelActions)
+      return
+    }
+    if((pulse||atlas)&&u.params.schemaVersion===2) {
+      panel.innerHTML=pulse?pulseFace(u,project.bpm):atlasFace(u)
+      if(pulse)wirePulse(panel,u);else wireAtlas(panel,u)
+      for(const input of panel.querySelectorAll('.pulse-dial input,.atlas-dial input'))drag(input,'dial')
       for(const details of panel.querySelectorAll('details')) {
         const key=u.id+':'+(details.dataset.pulseDetails??details.dataset.panelDetails)
         details.open=panelDetails.has(key)

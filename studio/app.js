@@ -150,7 +150,7 @@ function render() {
   for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
   if(ui.view==='rack')mountRack(main,p,panelDetails,{
     commit:()=>commit(false),preview:()=>audio.send({project:p}),
-    undo:()=>history(undo,redo),hasUndo:()=>undo.length>0
+    undo:()=>history(undo,redo),hasUndo:()=>undo.length>0,bpm:()=>p.bpm,notify
   }).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   observeChroma()
   showPosition()
