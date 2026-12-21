@@ -26,10 +26,11 @@ import { mountRack, refreshPanel, meterRack } from './panels.js'
 const $ = s=>document.querySelector(s)
 const main = $('main'), dialog = $('dialog')
 const key = 'muzikmaker.v1'
+const viewKey = 'muzikmaker.view'
 const audio = new Audio()
 let p = upgrade(demo()), playing=false, armed=false, position=0, elapsed=0, timer
 p.arrangement.sections=['Intro','Groove','Break','Drop'].map((name,i)=>({name,start:i*p.division}))
-const ui = {view:'sequencer',row:1,step:12,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
+const ui = {view:restoreStudioView(),row:1,step:12,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
 const editProject=()=>editing(p,ui)
 const undo=[], redo=[]
 let pendingSeek
@@ -91,10 +92,23 @@ function history(from,to) {
   commit(true,false)
 }
 
+function restoreStudioView() {
+  try {
+    const view=sessionStorage.getItem(viewKey)
+    if(Object.hasOwn(views,view))return view
+  } catch {}
+  return 'sequencer'
+}
+
+function setStudioView(view) {
+  ui.view=view
+  try { sessionStorage.setItem(viewKey,view) } catch {}
+  audio.send({rackMeters:view==='rack'})
+}
+
 function navigate(view) {
   stopChord()
-  ui.view=view
-  audio.send({rackMeters:view==='rack'})
+  setStudioView(view)
   if(view==='arranger'&&!p.song) {
     armed=false
     $('#record').setAttribute('aria-pressed',false)
@@ -1003,7 +1017,6 @@ function focusStudio(args) {
     clip=row>=0?byId(p.tracks[row],args.clip):null
     if(!clip)throw Error('Unknown clip')
   }
-  ui.view=args.view
   ui.row=row
   ui.clip=clip?.id??null
   ui.selected=new Set(clip?[clip.id]:[])
@@ -1011,7 +1024,7 @@ function focusStudio(args) {
   ui.note=null
   ui.laneId=null
   if(clip)ui.at=clip.start
-  audio.send({rackMeters:ui.view==='rack'})
+  setStudioView(args.view)
   render()
   if(clip)main.querySelector('[data-clip="'+clip.id+'"]')?.scrollIntoView({block:'nearest',inline:'center'})
   else window.scrollTo(0,0)
