@@ -5,15 +5,21 @@
   font-display:swap
 }
 
+.panel[data-type=relay-dl4][data-open=true] {
+  /* The 800 px Penpot artboard fits the rack's 746 px effect slot. */
+  --relay-rack-scale:.9325;
+  height:calc(632px * var(--relay-rack-scale))
+}
 .relay-face {
   position:relative;
   width:800px;
   height:632px;
   color:#243b39;
   font:12px 'IBM Plex Mono',monospace;
-  color-scheme:light
+  color-scheme:light;
+  transform:scale(var(--relay-rack-scale));
+  transform-origin:top left
 }
-.panel:has(.relay-face){margin-inline:-18px}
 .relay-face>svg{inset:0}
 .relay-face .relay-hit {
   position:absolute;
