@@ -26,7 +26,7 @@ export async function revision(p) {
   return Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('')
 }
 export function catalogInfo(args={}) {
-  const available=[...modules.values()].filter(m=>m.kind==='effect'||own(instruments,m.id))
+  const available=[...modules.values()].filter(m=>m.kind==='effect'&&(m.id!=='chroma-eq5'||args.module===m.id)||own(instruments,m.id))
   const selected=available.filter(m=>(args.module===undefined||m.id===args.module)&&(args.kind===undefined||m.kind===args.kind))
   if(args.module!==undefined)check(selected.length>0,'Unknown module or kind')
   return selected.map(m=>{

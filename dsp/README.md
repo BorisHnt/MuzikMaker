@@ -61,6 +61,7 @@ package.json       configuration ES modules + npm test (sans installation)
 | Prisma Room | prisma-room.js | Pré-délai, FDN Hadamard 4 lignes, RT60 cible, amortissement | Réflexions précoces, diffusion, morphing de taille sans variation de pitch |
 | Dither Lab BX-8 | dither-bx8.js | Hold sample & réduction de bits, dither optionnel, maintien silence exact | Modes coloration et mesure des artefacts |
 | Chroma EQ-5 | chroma-eq5.js | Cinq biquads en cascade : LS, 3 cloches, HS | Analyse de réponse et interpolation plus fine |
+| Chroma V2 | chroma-v2.js | 16 biquads, stéréo, canal gauche, canal droit, Mid et Side | Spectres Pre/Post réglables de 2 048 à 8 192 échantillons |
 | Vector CP-2 | vector-cp2.js | Compresseur peak stéréo, ratio, soft knee, attaque/release, makeup, mix | RMS, lookahead optionnel, coloration |
 | Relay DL-4 | relay-dl4.js | Délai interpolé, synchronisation BPM, feedback filtré, ping-pong | Fondu entre têtes au lieu du déplacement progressif de lecture |
 | Atlas F-2 | atlas-f2.js | LP/HP/BP/notch, résonance, modulation LFO, fondu de type | Modèles non linéaires, lissage et mesures sous automation rapide |

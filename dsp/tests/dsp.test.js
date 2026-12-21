@@ -4,6 +4,7 @@ import {catalog,createModule,createGenome,crossGenomes,mutateGenome} from '../sr
 import {render} from '../src/offline.js';
 import {db,ampDb} from '../src/core.js';
 import {reductionDb} from '../src/effects/vector-cp2.js';
+import {chromaFFTSize,chromaTrace,migrateChroma} from '../src/effects/chroma-v2.js';
 import {ParallelFX} from '../src/parallel-fx.js';
 function peak(a){let p=0;for(const x of a)p=Math.max(p,Math.abs(x));return p;}
 function diff(a,b){let p=0;for(let i=0;i<a.length;i++)p=Math.max(p,Math.abs(a[i]-b[i]));return p;}
@@ -25,6 +26,76 @@ test('limiter sample peaks and latency',()=>{const n=1000,e=createModule('vector
 test('limiter dynamic ceiling on random signal',()=>{const n=18000,e=createModule('vector-ld1',{maxFrames:256,params:{gain:12,ceiling:-3}});const a=sine(n,48000,809,2);const b=sine(n,48000,1997,1.3);const out=render(e,{frames:n,main:[a,b]});assert.ok(peak(out[0])<=db(-3)+2e-6);assert.ok(peak(out[1])<=db(-3)+2e-6);});
 test('compressor static curve and gain',()=>{assert.equal(reductionDb(-6,-18,4,0),9);assert.equal(reductionDb(-30,-18,4,6),0);const a=new Float32Array(48000).fill(db(-6));const out=fx('vector-cp2',{threshold:-18,ratio:4,knee:0,attack:.001,release:.1},48000,a.length,a);assert.ok(Math.abs(ampDb(out[0].at(-1))+15)<.02);});
 test('EQ neutral null and +6 dB peak at center frequency',()=>{const n=48000,a=sine(n,48000,1200);const flat=fx('chroma-eq5',{},48000,n,a);assert.ok(diff(flat[0],a)<2e-6);const boost=fx('chroma-eq5',{gain3:6},48000,n,a);assert.ok(Math.abs(ampDb(rms(boost[0],24000)/rms(a,24000))-6)<.08);});
+test('Chroma V2 matches the plotted response and isolates the chosen stereo component',()=>{
+  const fs=48000,n=48000,signal=sine(n,fs,1200),side=Float32Array.from(signal,x=>-x);
+  const settings={enabled16:1,type16:0,freq16:1200,gain16:6};
+  const renderMode=(mode,left,right,extra={})=>{
+    const unit=createModule('chroma-v2',{sampleRate:fs,params:{...settings,...extra,mode}});
+    return render(unit,{frames:n,main:[left,right]});
+  };
+  const neutral=renderMode(0,signal,side,{enabled16:0});
+  assert.equal(diff(neutral[0],signal)+diff(neutral[1],side),0);
+  const unit=createModule('chroma-v2',{sampleRate:fs,params:settings});
+  assert.ok(Math.abs(chromaTrace(unit.target,fs)(1200).total-6)<1e-8);
+  const boosted=renderMode(0,signal,signal);
+  assert.ok(Math.abs(ampDb(rms(boosted[0],24000)/rms(signal,24000))-6)<.02);
+  const mid=renderMode(3,signal,side);
+  assert.ok(diff(mid[0],signal)+diff(mid[1],side)<1e-12);
+  const mono=renderMode(4,signal,signal);
+  assert.ok(diff(mono[0],signal)+diff(mono[1],signal)<1e-12);
+  const wet=renderMode(4,signal,side),stereo=renderMode(0,signal,side);
+  assert.ok(diff(wet[0],stereo[0])+diff(wet[1],stereo[1])<1e-12);
+  for(const key of ['bypass','power']) {
+    const out=renderMode(0,signal,side,{[key]:Number(key==='bypass')});
+    assert.ok(diff(out[0],signal)+diff(out[1],side)<1e-12);
+  }
+  const isolated=renderMode(0,signal,signal,{solo:16});
+  assert.ok(Math.abs(ampDb(rms(isolated[0],24000)/rms(signal,24000)))<.02);
+});
+
+test('Chroma V2 Butterworth slopes and EQ-5 migration match real signal levels',()=>{
+  for(const rate of [44100,48000]) {
+    const n=rate, testFreq=1000, input=sine(n,rate,testFreq);
+    for(const slope of [0,1,2,3]) {
+      const cut={enabled1:1,type1:4,slope1:slope,freq1:testFreq};
+      const module=createModule('chroma-v2',{sampleRate:rate,params:cut});
+      const trace=chromaTrace(module.target,rate);
+      const measured=fx('chroma-v2',cut,rate,n,input)[0];
+      assert.ok(Math.abs(trace(testFreq).total+3.0103)<.001);
+      assert.ok(Math.abs(ampDb(rms(measured,n/2)/rms(input,n/2))-trace(testFreq).total)<.01);
+      const octave=Math.tan(2*Math.PI*testFreq/rate)/Math.tan(Math.PI*testFreq/rate);
+      const expected=-10*Math.log10(1+octave**(4*(slope+1)));
+      assert.ok(Math.abs(trace(testFreq*2).total-expected)<.01);
+    }
+    const legacy={...catalog.find(m=>m.id==='chroma-eq5').preset,
+      gain1:-5, gain2:6, q2:4.7, gain3:2, gain5:3, freq5:20000};
+    const signal=sine(n,rate,19700,.1);
+    const original=fx('chroma-eq5',legacy,rate,n,signal)[0];
+    const migrated=fx('chroma-v2',migrateChroma(legacy),rate,n,signal)[0];
+    assert.ok(diff(original,migrated)<2e-6);
+  }
+});
+
+test('Chroma V2 analyzes the true input and output of an in-place effect chain',()=>{
+  const fs=48000,block=128;
+  const unit=createModule('chroma-v2',{sampleRate:fs,params:{pre:1,post:1,output:6}});
+  unit.watchSpectrum(true);
+  for(let i=0;i<chromaFFTSize+block;i+=block){
+    const l=Float32Array.from({length:block},(_,j)=>(i+j)/chromaFFTSize*.1);
+    const r=Float32Array.from(l,v=>-v);
+    unit.process([[l,r]],[l,r]);
+  }
+  const {rate,pre,post}=unit.spectrum();
+  assert.equal(rate,fs);
+  assert.equal(pre[0].length,chromaFFTSize);
+  assert.ok(Math.abs(pre[0][0]-block/chromaFFTSize*.1)<1e-8);
+  assert.ok(Math.abs(post[0].at(-1)-pre[0].at(-1)*db(6))<1e-7);
+  assert.equal(pre[1].at(-1),-pre[0].at(-1));
+  assert.equal(post[1].at(-1),-post[0].at(-1));
+  unit.watchSpectrum(false);
+  assert.equal(unit.spectrum(),null);
+});
+
 test('delay first tempo-synchronized echo at 18000 frames',()=>{const n=40000,a=pulse(n);const out=fx('relay-dl4',{mix:1,sync:1,bpm:120,division:.75,feedback:.35,tone:20000},48000,n,a)[0];assert.equal(out[17999],0);assert.ok(Math.abs(out[18000]-1)<1e-6);assert.ok(Math.abs(out[36000])>.3);});
 test('chorus centre delay at zero depth',()=>{const n=1600,out=fx('prisma-ch3',{mix:1,depth:0,centre:.018},48000,n,pulse(n));assert.ok(Math.abs(out[0][864]-1)<1e-6);assert.equal(out[0][863],0);});
 test('bitcrusher 2-bit quantization and 4 frame hold',()=>{const n=16,a=Float32Array.from({length:n},(_,i)=>i<4?-.5:i<8?.5:i<12?1:-1);const out=fx('dither-bx8',{bits:2,rate:12000},48000,n,a)[0];for(let i=0;i<4;i++){assert.ok(Math.abs(out[i]+1/3)<1e-6);assert.ok(Math.abs(out[i+4]-1/3)<1e-6);assert.equal(out[i+8],1);assert.equal(out[i+12],-1);}});

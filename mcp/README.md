@@ -76,6 +76,8 @@ Exemple : dans `edit_project`, fournir la révision retournée par get_project e
 
 Pas de traitement d'échantillons, de routing parallèle ou d'exécution arbitraire via MCP à ce stade. Seuls les contrôles réellement présents dans le moteur sont disponibles.
 
+**Chroma V2** utilise l’identifiant `chroma-v2` avec `add_effect`. `list_modules` expose les paramètres et les choix numériques. Utiliser `set_parameter` ou `set_parameters` avec l’UUID ou l’alias de l’effet. Chaque bande de 1 à 16 utilise `enabledN`, `typeN`, `freqN`, `gainN`, `qN` et `slopeN`. Le mode de canal, le niveau de sortie, le solo, l’activation et le bypass sont aussi pilotables. Les réglages d’affichage `pre`, `post`, `fft` et `range` sont modifiables sans créer de courbe d’automation.
+
 ## Déploiement et développement
 
 Le Worker a été déployé via l'API Cloudflare à partir des quatre fichiers JS de ce répertoire : worker.js (main module), auth.js, protocol.js et contract.js. Le manifeste d'upload initial est dans deployment.json. Pour les mises à jour, conserver les secrets existants (keep_bindings) et ne pas réappliquer la migration initiale. Vérifier la configuration dans Cloudflare avant publication. Le protocole est volontairement minimal, compatible Streamable HTTP JSON sans session MCP. Les clients MCP 2025-11-25 / 2025-06-18 / 2025-03-26 sont pris en charge ; la compatibilité avec ChatGPT est à vérifier de bout en bout après appairage.

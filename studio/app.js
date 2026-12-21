@@ -106,6 +106,26 @@ function navigate(view) {
 }
 
 const panelDetails=new Set()
+let chromaObserver,visibleChroma=[]
+function observeChroma() {
+  chromaObserver?.disconnect()
+  const panels=[...main.querySelectorAll('.panel[data-type="chroma-v2"][data-open="true"]')]
+  const send=ids=>{
+    visibleChroma=ids
+    audio.send({chromaAnalyzer:ids})
+  }
+  if(!panels.length){if(visibleChroma.length)send([]);return}
+  const visible=new Set()
+  chromaObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries) {
+      const id=entry.target.dataset.unit
+      if(entry.isIntersecting&&entry.target.isConnected)visible.add(id)
+      else visible.delete(id)
+    }
+    send([...visible])
+  })
+  for(const panel of panels)chromaObserver.observe(panel)
+}
 function render() {
   cancelEffectDrag()
   ui.row=Math.min(p.tracks.length-1,ui.row)
@@ -128,7 +148,11 @@ function render() {
   mountPianoViewport(main,ui)
   mountNoteCut(main,editProject(),ui)
   for(const box of main.querySelectorAll('.automation'))box.specs=targets(p)
-  if(ui.view==='rack') mountRack(main,p,panelDetails).catch(e=>{console.error(e);notify('Could not load rack artwork')})
+  if(ui.view==='rack')mountRack(main,p,panelDetails,{
+    commit:()=>commit(false),preview:()=>audio.send({project:p}),
+    undo:()=>history(undo,redo),hasUndo:()=>undo.length>0
+  }).catch(e=>{console.error(e);notify('Could not load rack artwork')})
+  observeChroma()
   showPosition()
 }
 
@@ -176,7 +200,7 @@ function meter(data) {
 async function activate() {
   try {
     await audio.start(p,meter,notify)
-    audio.send({rackMeters:ui.view==='rack'})
+    audio.send({rackMeters:ui.view==='rack',chromaAnalyzer:visibleChroma})
     $('#audio span').textContent='Audio on'
     $('#audio').classList.add('ready')
     return true
@@ -635,7 +659,7 @@ main.onclick=e=>{
     }
     case 'fx':
       if(t.fx.length>=8) return notify('Maximum 8 effects per track')
-      return choose('Add effect',[...modules.values()].filter(m=>m.kind==='effect'&&(p.tracks.length>1||m.id!=='pulse-sc1')).map(m=>[m.id,m.name]),id=>{
+      return choose('Add effect',[...modules.values()].filter(m=>m.kind==='effect'&&m.id!=='chroma-eq5'&&(p.tracks.length>1||m.id!=='pulse-sc1')).map(m=>[m.id,m.name]),id=>{
         const f=makeModule(id)
         if(id==='pulse-sc1') f.source=p.tracks.find(x=>x!==t).id
         t.fx.push(f); ui.open.add(f.id)

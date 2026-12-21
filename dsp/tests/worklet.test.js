@@ -7,7 +7,7 @@ test('worklet adapter wiring in simulated AudioWorklet scope (not real browser)'
   globalThis.registerProcessor=(id,ctor)=>processors.set(id,ctor);
   globalThis.AudioWorkletProcessor=class{constructor(){this.messages=[];this.port={postMessage:m=>this.messages.push(m),onmessage:null};}};
   await import('../src/worklet.js');
-  assert.equal(processors.size,21);
+  assert.equal(processors.size,catalog.length);
   for(const item of catalog){
     globalThis.currentFrame=0;
     const ctor=processors.get('mm-'+item.id),node=new ctor({processorOptions:{seed:22}});

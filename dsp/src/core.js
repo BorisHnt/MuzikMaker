@@ -39,18 +39,18 @@ export class OnePole {
 export class Biquad {
   constructor(){this.b0=1;this.b1=0;this.b2=0;this.a1=0;this.a2=0;this.z1=0;this.z2=0;}
   reset(){this.z1=this.z2=0;}
-  set(type,fs,frequency,q=.707106781,gain=0){
-    const w=TAU*clamp(frequency,5,fs*.45)/fs,c=Math.cos(w),s=Math.sin(w),alpha=s/(2*clamp(q,.1,24)),A=db(gain/2);
+  set(type,fs,frequency,q=.707106781,gain=0,options){
+    const w=TAU*clamp(frequency,5,fs*(options?.frequencyLimit??.45))/fs,c=Math.cos(w),s=Math.sin(w),alpha=s/(2*clamp(q,.1,options?.maxQ??24)),A=db(gain/2);
     let b0,b1,b2,a0=1+alpha,a1=-2*c,a2=1-alpha;
     switch(type){
       case 'hp':b0=(1+c)/2;b1=-(1+c);b2=b0;break;
       case 'bp':b0=alpha;b1=0;b2=-alpha;break;
       case 'notch':b0=1;b1=-2*c;b2=1;break;
       case 'peak':b0=1+alpha*A;b1=-2*c;b2=1-alpha*A;a0=1+alpha/A;a2=1-alpha/A;break;
-      case 'ls':{const k=Math.SQRT2*Math.sqrt(A)*s;
+      case 'ls':{const k=(options?.shelfQ?1/clamp(q,.1,options.maxQ??24):Math.SQRT2)*Math.sqrt(A)*s;
         b0=A*((A+1)-(A-1)*c+k);b1=2*A*((A-1)-(A+1)*c);b2=A*((A+1)-(A-1)*c-k);
         a0=(A+1)+(A-1)*c+k;a1=-2*((A-1)+(A+1)*c);a2=(A+1)+(A-1)*c-k;break;}
-      case 'hs':{const k=Math.SQRT2*Math.sqrt(A)*s;
+      case 'hs':{const k=(options?.shelfQ?1/clamp(q,.1,options.maxQ??24):Math.SQRT2)*Math.sqrt(A)*s;
         b0=A*((A+1)+(A-1)*c+k);b1=-2*A*((A-1)+(A+1)*c);b2=A*((A+1)+(A-1)*c-k);
         a0=(A+1)-(A-1)*c+k;a1=2*((A-1)-(A+1)*c);a2=(A+1)-(A-1)*c-k;break;}
       default:b0=(1-c)/2;b1=1-c;b2=b0;

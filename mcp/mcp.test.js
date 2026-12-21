@@ -50,6 +50,45 @@ test('MCP initialization, list and offline tool call',async()=>{
   const status=await (await call('tools/call',{name:'studio_status'})).json()
   assert.equal(JSON.parse(status.result.content[0].text).online,false)
 })
+test('MCP can add Chroma V2, edit its bands and automate sound parameters',async()=>{
+  const [chroma]=catalogInfo({module:'chroma-v2'});
+  assert.equal(chroma.kind,'effect');
+  for(let band=1;band<=16;band++)for(const key of ['enabled','type','freq','gain','q'])
+    assert.ok(chroma.parameters[key+band]);
+  const p=demo(),{revision}=await projectInfo(p),track=p.tracks[0].id;
+  const {project}=await editProject(p,{revision,operations:[
+    {op:'add_effect',track,type:'chroma-v2',alias:'eq'},
+    {op:'set_parameters',unit:'eq',parameters:[
+      {parameter:'enabled16',value:1},{parameter:'type16',value:0},
+      {parameter:'freq16',value:2200},{parameter:'mode',value:4},{parameter:'pre',value:1}
+    ]},
+    {op:'set_automation',target:'eq/gain16',scope:'song',points:[{at:0,value:0},{at:8,value:6}]}
+  ]});
+  const eq=project.tracks[0].fx.at(-1),info=await projectInfo(project);
+  assert.equal(eq.params.freq16,2200);
+  assert.equal(eq.params.mode,4);
+  assert.equal(eq.params.pre,1);
+  assert.ok(info.automationTargets.some(t=>t.id===eq.id+'/gain16'));
+  assert.ok(!info.automationTargets.some(t=>t.id===eq.id+'/pre'));
+});
+
+test('Migrated Chroma EQ-5 projects retain their effect IDs and automation',async()=>{
+  const p=demo(),{revision}=await projectInfo(p),track=p.tracks[0].id;
+  const {project,results}=await editProject(p,{revision,operations:[
+    {op:'add_effect',track,type:'chroma-eq5',alias:'old'},
+    {op:'set_parameter',unit:'old',parameter:'gain3',value:5},
+    {op:'set_automation',target:'old/gain3',scope:'song',points:[{at:0,value:0},{at:8,value:6}]}
+  ]});
+  const eq=project.tracks[0].fx.at(-1);
+  assert.equal(eq.id,results[0].id);
+  assert.equal(eq.type,'chroma-v2');
+  assert.equal(eq.params.gain3,5);
+  assert.equal(eq.params.legacyLimits,1);
+  assert.equal(eq.params.enabled5,1);
+  assert.equal(eq.params.enabled6,0);
+  assert.equal(project.lanes.at(-1).target,eq.id+'/gain3');
+});
+
 test('MCP edits compose atomically and preserve the original project',async()=>{
   const p=demo(),snapshot=JSON.stringify(p),info=await projectInfo(p)
   assert.ok(catalogInfo().find(m=>m.id==='morphogen-bz'))

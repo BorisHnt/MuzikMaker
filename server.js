@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 
-const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', ttf: 'font/ttf' }
+const types = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', ttf: 'font/ttf', woff2: 'font/woff2' }
 const port = Number(process.env.PORT || 5173)
 createServer(async (req, res) => {
   const path = req.url.split('?')[0].replace(/^\/$/, '/index.html')

@@ -1,3 +1,4 @@
+import { migrateChroma, chromaPresets } from '../dsp/src/effects/chroma-v2.js'
 import { migrateNexus } from '../dsp/src/instruments/nexus-parameters.js'
 import { compileNexusGraph } from '../dsp/src/instruments/nexus-graph.js'
 import { migrateAtlas } from '../dsp/src/instruments/atlas-parameters.js'
@@ -88,6 +89,10 @@ export function validate(p) {
   function unit(u,kind) {
     check(typeof u.id==='string' && /^[a-z0-9-]{1,64}$/i.test(u.id) && !ids.has(u.id))
     ids.add(u.id)
+    if(u.type==='chroma-eq5') {
+      u.params=migrateChroma(u.params)
+      u.type='chroma-v2'
+    }
     const m = modules.get(u.type)
     // Older CL-4 projects used a fixed four-impulse clap.
     if(u.type==='elev-cl4' && !Object.hasOwn(u.params,'voices')) u.params.voices=4
@@ -98,6 +103,16 @@ export function validate(p) {
     for (const [k,v] of Object.entries(m.parameters)) {
       range(u.params[k],v.min,v.max)
       if (v.step) check(Number.isInteger(u.params[k]))
+    }
+    if(u.type==='chroma-v2'&&u.chromaAB!==undefined) {
+      const {slot,params}=u.chromaAB
+      const keys=[...Object.keys(chromaPresets.Flat),'mode']
+      check((slot==='A'||slot==='B')&&params&&Object.keys(params).length===keys.length)
+      for(const key of keys) {
+        const {min,max,step}=m.parameters[key]
+        range(params[key],min,max)
+        if(step)check(Number.isInteger(params[key]))
+      }
     }
     if(u.type==='nexus-f4')compileNexusGraph(u.params)
   }

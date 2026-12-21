@@ -1,6 +1,7 @@
 import { nexusFace, wireNexus } from './nexus.js'
 import { atlasFace, wireAtlas } from './atlas.js'
 import { pulseFace, wirePulse } from './pulse.js'
+import { chromaFace, wireChroma } from './chroma.js'
 import { isSynth, modules } from './project.js'
 import { paintPlot, limiterTrace } from './displays.js'
 
@@ -15,6 +16,7 @@ const heights = {
 }
 const folded = {'vector-ld1':'ld-fold','prisma-room':'room-fold'}
 const assets = new Map()
+const chromaViews = new Map()
 const pct = n=>Math.round(n*100)+'%'
 const hz = n=>n>=1000?+(n/1000).toFixed(2)+' kHz':+n.toFixed(n<10?2:1)+' Hz'
 const ms = n=>n>=1?+n.toFixed(2)+' s':+(n*1000).toFixed(1)+' ms'
@@ -31,11 +33,21 @@ function artwork(name) {
   return assets.get(name)
 }
 
-export async function mountRack(main,project,panelDetails) {
+export async function mountRack(main,project,panelDetails,chromaActions) {
   const units=new Map(project.tracks.flatMap(t=>[t,...t.fx]).map(u=>[u.id,u]))
+  for(const id of chromaViews.keys())if(!units.has(id))chromaViews.delete(id)
   await Promise.all([...main.querySelectorAll('.panel')].map(async (panel,index)=>{
     const u=units.get(panel.dataset.unit)
     const open=panel.dataset.open==='true'
+    if(u.type==='chroma-v2') {
+      panel.innerHTML=chromaFace(open)
+      if(open) {
+        if(!chromaViews.has(u.id))chromaViews.set(u.id,{band:6})
+        wireChroma(panel,u,chromaViews.get(u.id),chromaActions)
+        for(const input of panel.querySelectorAll('[data-chroma-dial]'))drag(input,'dial')
+      }
+      return
+    }
     const pulse=u.type==='pulse-b1', atlas=u.type==='atlas-s2', nexus=u.type==='nexus-f4'
     if((pulse||atlas||nexus)&&u.params.schemaVersion===2) {
       panel.innerHTML=pulse?pulseFace(u,project.bpm):atlas?atlasFace(u):nexusFace(u)
@@ -494,6 +506,6 @@ export function refreshPanel(module) {
 export function meterRack(main,data) {
   for(const panel of main.querySelectorAll('.panel')) {
     const id=panel.dataset.unit
-    panel.meter?.(data.levels[id]||0,data.effects?.[id])
+    panel.meter?.(data.levels[id]||0,data.effects?.[id]??(panel.dataset.type==='chroma-v2'&&!data.effects?{clear:true}:undefined))
   }
 }
