@@ -170,18 +170,6 @@ export function paintPlot(panel,u,layer,bpm) {
     case 'vector-cp2': compressor(p,g);break
     case 'prisma-room': reverb(p,layer(9));break
     case 'dither-bx8': quantize(u,layer(11));break
-    case 'relay-dl4': {
-      const time=p.sync?60*p.division/bpm:p.time
-      const gap=clamp(120*time,8,66)
-      g.querySelectorAll('rect[width="4"]').forEach((el,i)=>{
-        const h=78*p.feedback**i
-        el.setAttribute('x',38+gap*i)
-        el.setAttribute('height',h)
-        el.setAttribute('y',162.32-h)
-        el.style.fill=i%2 && p.pingPong?'#a56b53':'#468281'
-      })
-      break
-    }
     case 'prisma-ch3':
       traces(g).forEach((el,i)=>plot(el,curve(25,385,t=>
         102+i*11+Math.sqrt(p.depth/.012)*22*Math.sin(TAU*(t*(1+p.rate)+i*p.spread*.4)))))

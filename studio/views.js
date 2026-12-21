@@ -75,7 +75,7 @@ function sequencer(p,ui,inline=false) {
 }
 
 function controls(u) {
-  if(u.type==='chroma-v2')return ''
+  if(u.type==='chroma-v2'||u.type==='relay-dl4')return ''
   return Object.entries(modules.get(u.type).parameters).map(([k,s])=>{
     if(k==='bypass'||k==='bpm'||k==='schemaVersion'||(u.type==='pulse-b1'&&(u.params.schemaVersion===2||!['shape','sub','envelope','cutoff','resonance','attack','decay','sustain','release','glide','legato','drive','level'].includes(k)))) return ''
     if(u.type==='atlas-s2'&&(u.params.schemaVersion===2||k!=='level'&&!Object.hasOwn(atlasLegacy,k)))return ''

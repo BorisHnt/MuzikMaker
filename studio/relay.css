@@ -1,0 +1,76 @@
+@font-face {
+  font-family:'IBM Plex Mono';
+  src:url('../fonts/ibmplexmono-700.woff2') format('woff2');
+  font-weight:700;
+  font-display:swap
+}
+
+.relay-face {
+  position:relative;
+  width:800px;
+  height:632px;
+  color:#243b39;
+  font:12px 'IBM Plex Mono',monospace;
+  color-scheme:light
+}
+.panel:has(.relay-face){margin-inline:-18px}
+.relay-face>svg{inset:0}
+.relay-face .relay-hit {
+  position:absolute;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:3px;
+  background:transparent;
+  color:transparent;
+  touch-action:none
+}
+.relay-face button.relay-hit:hover:not(:disabled){box-shadow:inset 0 0 0 1px #408c8399}
+.relay-face .relay-hit:focus-visible{outline:2px solid #bc723f;outline-offset:-1px}
+.relay-face input.relay-hit{appearance:none;min-width:0;cursor:ns-resize}
+.relay-hit::-webkit-slider-thumb{appearance:none;opacity:0}
+.relay-hit::-moz-range-thumb{opacity:0}
+.relay-face .relay-hit:disabled{cursor:default}
+.relay-editor {
+  position:absolute;
+  z-index:2;
+  width:242px;
+  max-height:154px;
+  overflow:auto;
+  padding:8px;
+  background:#e6e7df;
+  border:1px solid #81978b;
+  border-radius:4px;
+  box-shadow:0 6px 12px #142b2b35
+}
+.relay-editor header,.relay-editor label{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.relay-editor header{font-weight:700;margin-bottom:5px}
+.relay-editor label+label{margin-top:4px}
+.relay-editor button,.relay-editor select,.relay-editor input {
+  min-height:22px;
+  padding:2px 6px;
+  border:1px solid #a5b0a7;
+  border-radius:3px;
+  background:#dadbd3;
+  color:#243b39;
+  font:inherit
+}
+.relay-editor input,.relay-editor label select{width:93px;min-width:0}
+.relay-editor>select{width:100%}
+.relay-folded button {
+  width:100%;
+  height:42px;
+  padding:0 18px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  background:#c2cdc2;
+  color:#243b39;
+  border:1px solid #a5b0a7;
+  border-radius:4px;
+  font:800 21px 'Inter Tight',sans-serif;
+  text-align:left
+}
+.relay-folded button svg{position:static}
+.relay-folded span{font:700 12px 'IBM Plex Mono',monospace;color:#60736b}

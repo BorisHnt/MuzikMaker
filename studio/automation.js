@@ -12,16 +12,16 @@ export const span=(p,scope)=>scope==='song'?songLength(p):p.length
 // Targets survive reordering. Two instances of the same effect remain independent.
 export function targets(p) {
   const result=new Map()
-  function register(id,row,name,specs,values) {
+  function register(id,row,name,specs,values,localTempo=false) {
     for(const [key,spec] of Object.entries(specs)) {
-      if(!spec.automatable || key==='bpm')continue
+      if(!spec.automatable || (key==='bpm'&&!localTempo))continue
       result.set(id+'/'+key,{id,key,row,name,spec,value:values[key]})
     }
   }
   p.tracks.forEach((t,row)=>{
     for(const [i,u] of [t,...t.fx].entries()){
       const m=modules.get(u.type)
-      register(u.id,row,(i?'FX '+i+' · ':'')+m.name,m.parameters,u.params)
+      register(u.id,row,(i?'FX '+i+' · ':'')+m.name,m.parameters,u.params,u.type==='relay-dl4')
     }
     register('mix:'+t.id,row,'Channel',{gain,pan},t)
   })

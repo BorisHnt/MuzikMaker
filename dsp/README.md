@@ -63,7 +63,7 @@ package.json       configuration ES modules + npm test (sans installation)
 | Chroma EQ-5 | chroma-eq5.js | Cinq biquads en cascade : LS, 3 cloches, HS | Analyse de réponse et interpolation plus fine |
 | Chroma V2 | chroma-v2.js | 16 biquads, stéréo, canal gauche, canal droit, Mid et Side | Spectres Pre/Post réglables de 2 048 à 8 192 échantillons |
 | Vector CP-2 | vector-cp2.js | Compresseur peak stéréo, ratio, soft knee, attaque/release, makeup, mix | RMS, lookahead optionnel, coloration |
-| Relay DL-4 | relay-dl4.js | Délai interpolé, synchronisation BPM, feedback filtré, ping-pong | Fondu entre têtes au lieu du déplacement progressif de lecture |
+| Relay DL-4 V2 | relay-dl4.js | Délais L/R de 1 à 8 000 ms, tempo hôte ou local, routage Stereo/Ping Pong/Cross, transitions Repitch/Fade/Jump, boucle filtrée avec Freeze, LFO, ducking et largeur stéréo | Interpolation cubique monotone optionnelle, mode OnePole pour les projets V1 |
 | Atlas F-2 | atlas-f2.js | LP/HP/BP/notch, résonance, modulation LFO, fondu de type | Modèles non linéaires, lissage et mesures sous automation rapide |
 | Prisma CH-3 | prisma-ch3.js | Deux lignes retardées et LFO en quadrature, depth, spread, mix | Multi-voix et élargissement optionnel |
 | Pulse SC-1 | pulse-sc1.js | Entrée de commande indépendante, détection audio ou événement rythmique, follower, hold et release | Routage du bus source pré/post-fader, compensation inter-pistes et enveloppe éditable |

@@ -2,6 +2,7 @@ import { mountNexusFace } from './nexus-face.js'
 import { atlasFace, wireAtlas } from './atlas.js'
 import { pulseFace, wirePulse } from './pulse.js'
 import { chromaFace, wireChroma } from './chroma.js'
+import { mountRelayFace, relayFolded } from './relay-face.js'
 import { isSynth, modules } from './project.js'
 import { paintPlot, limiterTrace } from './displays.js'
 
@@ -12,7 +13,7 @@ const heights = {
   'orbital-k01':224, 'nightform-sn4':236, 'helio-h8':192, 'elev-cl4':185,
   'orbital-t02':199, 'aureole-c9':211, ferrum:148, 'vector-ld1':224,
   'prisma-room':196, 'dither-bx8':192, 'chroma-eq5':225, 'vector-cp2':204,
-  'relay-dl4':216, 'atlas-f2':206, 'prisma-ch3':211, 'pulse-sc1':220
+  'atlas-f2':206, 'prisma-ch3':211, 'pulse-sc1':220
 }
 const folded = {'vector-ld1':'ld-fold','prisma-room':'room-fold'}
 const assets = new Map()
@@ -39,6 +40,14 @@ export async function mountRack(main,project,panelDetails,panelActions) {
   await Promise.all([...main.querySelectorAll('.panel')].map(async (panel,index)=>{
     const u=units.get(panel.dataset.unit)
     const open=panel.dataset.open==='true'
+    if(u.type==='relay-dl4') {
+      const svg=await artwork('relay-v2')
+      if(panel.isConnected) {
+        if(open)mountRelayFace(panel,u,svg,panelActions)
+        else relayFolded(panel,svg)
+      }
+      return
+    }
     if(u.type==='chroma-v2') {
       panel.innerHTML=chromaFace(open)
       if(open) {
@@ -443,15 +452,6 @@ function wire(panel,u,project,name,open) {
       slider('attack',17,366,145,160,ms)
       slider('release',20,550,145,160,ms)
       panel.meter=(_,stats)=>barsMeter(layer(22),(stats?.reduction||0)/18,20)
-      break
-    case 'relay-dl4':
-      rotary(p.sync?'division':'time',9,11,498.5,88.5,p.sync?v=>v===1?'1 / 4':+v.toFixed(3)+' bt':ms)
-      rotary('feedback',12,14,584.5,88.5,pct)
-      rotary('mix',15,17,670.5,88.5,pct)
-      ;['pingPong','sync'].forEach((k,i)=>{
-        choice(k,Number(!p[k]),[473+i*135,165,125,30],k)
-        if(!p[k])layer(18+i*2).style.opacity=.4
-      })
       break
     case 'atlas-f2':
       ;[0,2,1,3].forEach((v,i)=>choice('type',v,[452+69*i,53,64,28],['LP','BP','HP','Notch'][i]))

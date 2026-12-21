@@ -133,7 +133,7 @@ export class Module {
       const x=Number.isFinite(il?.[i])?il[i]:0,y=Number.isFinite(ir?.[i])?ir[i]:0;
       const c=Number.isFinite(sl?.[i])?sl[i]:0,d=Number.isFinite(sr?.[i])?sr[i]:0;
       this.dryL=x;this.dryR=y;this.tick(x,y,c,d);
-      if(this.kind==='effect'){this.bypassMix=this.p.bypass+this.bypassCoef*(this.bypassMix-this.p.bypass);this.l=lerp(this.l,this.dryL,this.bypassMix);this.r=lerp(this.r,this.dryR,this.bypassMix);}
+      if(this.kind==='effect'){const bypass=this.bypassTarget??this.p.bypass;this.bypassMix=bypass+this.bypassCoef*(this.bypassMix-bypass);this.l=lerp(this.l,this.dryL,this.bypassMix);this.r=lerp(this.r,this.dryR,this.bypassMix);}
       if(!Number.isFinite(this.l)||!Number.isFinite(this.r)){this.faults++;this.l=this.r=0;}
       if(or){ol[i]=this.l;or[i]=this.r;}else ol[i]=(this.l+this.r)*.5;
       peak=Math.max(peak,Math.abs(this.l),Math.abs(this.r));this.frame++;

@@ -30,11 +30,11 @@ const entries=[
   ['vector-ld1','Vector LD-1','effect',VectorLD1],['prisma-room','Prisma Room','effect',PrismaRoom],
   ['dither-bx8','Dither Lab BX-8','effect',DitherBX8],['chroma-eq5','Chroma EQ-5','effect',ChromaEQ5],
   ['chroma-v2','Chroma V2','effect',ChromaV2],
-  ['vector-cp2','Vector CP-2','effect',VectorCP2],['relay-dl4','Relay DL-4','effect',RelayDL4],
+  ['vector-cp2','Vector CP-2','effect',VectorCP2],['relay-dl4','Relay DL-4 V2','effect',RelayDL4],
   ['atlas-f2','Atlas F-2','effect',AtlasF2],['prisma-ch3','Prisma CH-3','effect',PrismaCH3],['pulse-sc1','Pulse SC-1','effect',PulseSC1]
 ];
 export const registry=Object.freeze(Object.fromEntries(entries.map(([id,name,kind,ctor])=>[id,Object.freeze({id,name,kind,ctor})])));
-export const catalog=Object.freeze(entries.map(([id,name,kind,ctor])=>{const x=new ctor();return Object.freeze({id,name,kind,version:1,parameters:x.schema,preset:Object.freeze({...x.target})});}));
+export const catalog=Object.freeze(entries.map(([id,name,kind,ctor])=>{const x=new ctor();return Object.freeze({id,name,kind,version:id==='relay-dl4'?2:1,parameters:x.schema,preset:Object.freeze({...x.target})});}));
 export function createModule(id,options={}){if(!Object.hasOwn(registry,id))throw RangeError('unknown module: '+id);const e=new registry[id].ctor();e.init(options.sampleRate??48000,options.maxFrames??128,options.channels??2);if(options.params)e.preset(options.params);return e.reset(options.seed??1);}
 export {OrbitalK01,NightformSN4,HelioH8,ElevCL4,OrbitalT02,AureoleC9,PulseB1,ElevA3,NexusF4,AtlasS2,MorphogenBZ,Ferrum,VectorLD1,PrismaRoom,DitherBX8,ChromaEQ5,ChromaV2,VectorCP2,RelayDL4,AtlasF2,PrismaCH3,PulseSC1};
 export {createGenome,crossGenomes,mutateGenome} from './instruments/morphogen-bz.js';

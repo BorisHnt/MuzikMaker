@@ -1,4 +1,6 @@
 import { migrateChroma, chromaPresets } from '../dsp/src/effects/chroma-v2.js'
+import { migrateRelay } from './relay.js'
+import { relayDefaults } from '../dsp/src/effects/relay-parameters.js'
 import { migrateNexus } from '../dsp/src/instruments/nexus-parameters.js'
 import { compileNexusGraph } from '../dsp/src/instruments/nexus-graph.js'
 import { migrateAtlas } from '../dsp/src/instruments/atlas-parameters.js'
@@ -99,6 +101,7 @@ export function validate(p) {
     if(u.type==='pulse-b1')u.params=migratePulse(u.params)
     if(u.type==='atlas-s2')u.params=migrateAtlas(u.params)
     if(u.type==='nexus-f4')u.params=migrateNexus(u.params)
+    if(u.type==='relay-dl4')migrateRelay(u,p.lanes,check)
     check(m?.kind===kind && Object.keys(u.params).length===Object.keys(m.parameters).length)
     for (const [k,v] of Object.entries(m.parameters)) {
       range(u.params[k],v.min,v.max)
@@ -107,6 +110,16 @@ export function validate(p) {
     if(u.type==='chroma-v2'&&u.chromaAB!==undefined) {
       const {slot,params}=u.chromaAB
       const keys=[...Object.keys(chromaPresets.Flat),'mode']
+      check((slot==='A'||slot==='B')&&params&&Object.keys(params).length===keys.length)
+      for(const key of keys) {
+        const {min,max,step}=m.parameters[key]
+        range(params[key],min,max)
+        if(step)check(Number.isInteger(params[key]))
+      }
+    }
+    if(u.type==='relay-dl4'&&u.relayAB!==undefined) {
+      const {slot,params}=u.relayAB??{}
+      const keys=Object.keys(relayDefaults)
       check((slot==='A'||slot==='B')&&params&&Object.keys(params).length===keys.length)
       for(const key of keys) {
         const {min,max,step}=m.parameters[key]

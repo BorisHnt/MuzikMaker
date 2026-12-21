@@ -10,6 +10,7 @@ import { pulsePresets } from '../dsp/src/instruments/pulse-parameters.js'
 import { applyPulsePreset } from './pulse.js'
 import { applyPad, genetics, loadGenome, modes, pads, saveGenome } from './genome.js'
 import { moveEffect } from './fx-order.js'
+import { relayAliases, relayLegacyPatch, relayPresetPatch, relayPresets } from '../dsp/src/effects/relay-parameters.js'
 import { upgrade, MAX_MIDI_NOTES, MAX_MIDI_STEPS, MAX_PATTERNS, MAX_STEPS, sourcePeriod, songLength, endOf, ordered } from './timeline.js'
 import { extend, fits, growMidiCycle, insertClip, moveClips, rememberMidiCycle, splitClip, unlinkClip } from './clips.js'
 import { validate, selectPattern, blankPattern, instruments, modules, track, makeModule, isSynth, uid, MAX_TRACKS } from './project.js'
@@ -33,6 +34,10 @@ export function catalogInfo(args={}) {
     const about={id:m.id,name:m.name,kind:m.kind}
     if(m.id==='pulse-b1')about.presets=Object.keys(pulsePresets)
     if(m.id==='atlas-s2')about.presets=Object.keys(atlasPresets)
+    if(m.id==='relay-dl4') {
+      about.presets=Object.keys(relayPresets)
+      if(!args.compact)about.preset_parameters=Object.fromEntries(about.presets.map(name=>[name,relayPresetPatch(name)]))
+    }
     if(m.id==='nexus-f4')Object.assign(about,{presets:Object.keys(nexusPresets),preset_groups:nexusPresetGroups,algorithms:nexusAlgorithms.map(([name],index)=>({id:index+1,name}))})
     if(m.id==='morphogen-bz')Object.assign(about,{modes,pads:pads.map(([name,,,,mode='harmonic'],index)=>({index,name,mode}))})
     return args.compact?about:{...about,parameters:m.parameters,preset:m.preset}
@@ -107,7 +112,16 @@ export async function editProject(current,args) {
     const id=unit.startsWith('mix:')?'mix:'+resolve(unit.slice(4)):resolve(unit)
     return id+value.slice(slash)
   }
-  const param=(u,k,v)=>{const s=modules.get(u.type).parameters[k];check(own(modules.get(u.type).parameters,k)&&numeric(v,s.min,s.max)&&(!s.step||Number.isInteger(v)),'Invalid parameter or value: '+k);u.params[k]=v;if(k==='morph'&&u.preview)u.preview=false}
+  const param=(u,k,v)=>{
+    const schema=modules.get(u.type).parameters,s=schema[k]
+    check(own(schema,k)&&numeric(v,s.min,s.max)&&(!s.step||Number.isInteger(v)),'Invalid parameter or value: '+k)
+    u.params[k]=v
+    if(u.type==='relay-dl4'&&own(relayAliases,k)) {
+      const {legacyFilter,transition,...patch}=relayLegacyPatch({[k]:v})
+      Object.assign(u.params,patch)
+    }
+    if(k==='morph'&&u.preview)u.preview=false
+  }
   const getClip=a=>{
     const t=getTrack(a.track), c=t.clips.find(c=>c.id===resolve(a.clip))
     check(c,'Unknown clip')

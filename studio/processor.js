@@ -52,6 +52,7 @@ class Studio extends AudioWorkletProcessor {
       for(const [id,row] of e.tracks) {
         levels[id] = row.peak
         for(const [key,dsp] of row.units) {
+          if(this.rackMeters&&dsp.id==='relay-dl4')effects[key]=dsp.readMonitor()
           if(this.rackMeters&&dsp.id==='nexus-f4'&&dsp.p.schemaVersion===2) {
             const voices=dsp.voices.reduce((n,v)=>n+Number(v.active),0)
             const scope=dsp.scope
