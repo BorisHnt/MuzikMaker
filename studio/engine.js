@@ -53,7 +53,7 @@ export class Engine {
           if(u.preview)dsp.setGenomes(u.child,u.child)
           else dsp.setGenomes(...u.genomes)
         }
-        if(['pulse-b1','atlas-s2','nexus-f4'].includes(u.type))dsp.bpm=p.bpm
+        if(['pulse-b1','atlas-s2','nexus-f4','abyss-b16'].includes(u.type))dsp.bpm=p.bpm
         if(u.type==='relay-dl4')dsp.setHostBpm(p.bpm)
         units.set(u.id,dsp)
       }

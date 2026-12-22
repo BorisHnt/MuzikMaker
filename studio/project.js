@@ -23,6 +23,7 @@ export const drums = {
 }
 
 export const synths = {
+  'abyss-b16':['Abyss','#ff3b48',36],
   'pulse-b1':['Bassline','#a9c89a',36],
   'elev-a3':['Acid','#ddef61',48],
   'nexus-f4':['FM','#e89645',60],

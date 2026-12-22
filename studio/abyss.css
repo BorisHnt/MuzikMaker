@@ -1,0 +1,11 @@
+.panel.abyss-panel{width:800px;margin-left:-18px;position:relative;overflow:hidden;background:#0a1017;color:#e1ebef}
+.abyss-panel>svg{top:0;left:0;width:800px;height:1110px}
+.abyss-hit{position:absolute!important;z-index:2;opacity:0;margin:0!important;padding:0!important;min-height:0!important;border:0!important;background:transparent!important;cursor:pointer}
+.abyss-hit[type=range]{cursor:ns-resize}
+.abyss-hit:focus-visible{opacity:1;outline:1px solid #52d8f3;outline-offset:-1px;color:transparent;appearance:none}
+.abyss-hit option{background:#101924;color:#e1ebef}
+.abyss-draw{touch-action:none;cursor:crosshair}
+.abyss-extra{position:absolute;top:1110px;left:16px;width:768px;min-height:300px;background:#101924;border:1px solid #32414c;padding:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;font-size:12px;align-content:start}
+.abyss-extra[hidden]{display:none}
+.abyss-extra h3{grid-column:1/-1;color:#52d8f3;margin:0}
+.abyss-extra label{display:flex;flex-direction:column;gap:4px}

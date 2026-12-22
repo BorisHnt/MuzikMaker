@@ -1,3 +1,4 @@
+import { mountAbyss } from './abyss-face.js'
 import { mountNexusFace } from './nexus-face.js'
 import { atlasFace, wireAtlas } from './atlas.js'
 import { pulseFace, wirePulse } from './pulse.js'
@@ -40,6 +41,11 @@ export async function mountRack(main,project,panelDetails,panelActions) {
   await Promise.all([...main.querySelectorAll('.panel')].map(async (panel,index)=>{
     const u=units.get(panel.dataset.unit)
     const open=panel.dataset.open==='true'
+    if(u.type==='abyss-b16'){
+      const svg=await fetch(new URL('./abyss-core.svg',import.meta.url)).then(r=>{if(!r.ok)throw Error('Abyss artwork');return r.text()})
+      if(panel.isConnected)mountAbyss(panel,u,svg,panelActions)
+      return
+    }
     if(u.type==='relay-dl4') {
       const svg=await artwork('relay-v2')
       if(panel.isConnected) {
