@@ -34,6 +34,7 @@ export class Engine {
       this.origin=0
     }
     const solo = p.tracks.some(t=>t.solo)
+    const sidechainSources=new Set(p.tracks.flatMap(t=>t.fx.map(f=>f.source).filter(Boolean)))
     const previous = this.tracks
     this.tracks = new Map()
     for(const [r,t] of p.tracks.entries()) {
@@ -57,6 +58,14 @@ export class Engine {
         units.set(u.id,dsp)
       }
       row.units = units
+      row.quietFrames=0
+      row.sleeping=false
+      // Sidechain-connected and automated tracks are never suspended.
+      row.canSleep=!sidechainSources.has(t.id) &&
+        !t.fx.some(f=>f.source||f.params?.freeze) &&
+        !this.automation.buses.has(t.id)&&!this.automation.buses.has('mix:'+t.id)&&
+        !t.fx.some(f=>this.automation.buses.has(f.id))
+      row.sleepAfter=this.rate/2+t.fx.reduce((n,f)=>n+Math.max(0,units.get(f.id).tailFrames||0),0)
       row.track = t
       row.period=midiPeriod(p,t)
       row.timeline=song?.[r]
@@ -116,6 +125,7 @@ export class Engine {
     for(const row of this.tracks.values()) {
       row.pending.length = row.events.length = row.peak = 0
       row.seekPlan=null
+      row.quietFrames=0;row.sleeping=false
       for(const dsp of row.units.values()) dsp.reset()
     }
   }
@@ -252,6 +262,7 @@ export class Engine {
   }
 
   render(out, playing) {
+    const profiler=this.profiler?.begin()?this.profiler:null
     const [left,right] = out
     left.fill(0); right.fill(0)
     const buses=playing?this.automation.buses:null
@@ -279,11 +290,24 @@ export class Engine {
       const source=row.units.get(row.track.id)
       source.stepFrames=this.duration
       if(source.id==='atlas-s2')source.sceneOverrides=playing?this.automation.atlasMasks.get(row.track.id):null
-      source.process([],row.raw,row.events,buses?.get(row.track.id))
+      row.sleeping=!!(this.sleepEnabled&&row.canSleep&&row.quietFrames>=row.sleepAfter&&
+        !row.events.length&&!row.pending.length&&source.voices?.every(v=>!v.active))
+      if(row.sleeping){row.raw[0].fill(0);row.raw[1].fill(0);source.peak=0}
+      else {
+        const started=profiler?.time()
+        source.process([],row.raw,row.events,buses?.get(row.track.id))
+        profiler?.mark(row.track.id,row.track.id,source.id,started)
+      }
       row.events.length = 0
     }
     for(const row of this.tracks.values()) {
+      if(row.sleeping){
+        const smooth=Math.pow(this.smooth,128)
+        row.l=row.left+(row.l-row.left)*smooth;row.r=row.right+(row.r-row.right)*smooth
+        continue
+      }
       let input = row.raw
+      let quiet=row.units.get(row.track.id).peak<1e-8
       for(const fx of row.track.fx) {
         const unit=row.units.get(fx.id)
         if(fx.type==='vector-ld1') {
@@ -291,10 +315,14 @@ export class Engine {
           for(let i=0;i<128;i++) peak=Math.max(peak,Math.abs(input[0][i]),Math.abs(input[1][i]))
           unit.inputPeak=peak
         }
+        const started=profiler?.time()
         unit.process([input,this.tracks.get(fx.source)?.raw],row.buffer,[],buses?.get(fx.id))
+        profiler?.mark(fx.id,row.track.id,unit.id,started)
+        quiet=quiet&&unit.peak<1e-8
         unit.displayPeak=Math.max(unit.displayPeak||0,unit.peak)
         input = row.buffer
       }
+      row.quietFrames=quiet?row.quietFrames+128:0
       const mix=buses?.get(row.mixId)
       for(let i=0;i<128;i++) {
         let lGain=row.left,rGain=row.right
@@ -318,7 +346,10 @@ export class Engine {
       left[i]*=this.volume; right[i]*=this.volume
       this.peak = Math.max(this.peak,Math.abs(left[i]),Math.abs(right[i]))
     }
+    const started=profiler?.time()
     this.limiter.process([out],out)
+    profiler?.mark('master','master',this.limiter.id,started)
+    profiler?.end()
     if(playing) this.frame+=128
   }
 }

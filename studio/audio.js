@@ -51,6 +51,7 @@ export class Audio {
     this.pendingProject=undefined
     const node=this.node, context=this.context
     this.node=this.context=this.ready=null
+    this.worker?.terminate();this.worker=null;this.performanceConfig=null
     if(node) {
       node.port.onmessage=null
       node.onprocessorerror=null
@@ -70,6 +71,37 @@ export class Audio {
       this.preferredMs=ms
       return true
     } finally {this.closing=false}
+  }
+
+  configurePerformance(options) {
+    if(!this.node)return
+    const signature=JSON.stringify(options)
+    if(this.performanceConfig===signature)return
+    this.performanceConfig=signature
+    this.flushProject()
+    this.node.port.postMessage({performanceOptions:options})
+    if(!options.rolling){
+      this.worker?.terminate();this.worker=null
+      // Worklet drops its port when the producer is intentionally disabled.
+      this.node.port.postMessage({bufferDetach:true})
+      return
+    }
+    if(this.worker)return
+    try {
+      const worker=new Worker(new URL('./rolling-worker.js',import.meta.url),{type:'module'})
+      const channel=new MessageChannel()
+      this.worker=worker
+      worker.onerror=()=>{
+        if(this.worker!==worker)return
+        worker.terminate();this.worker=null;this.performanceConfig=null
+        this.node?.port.postMessage({bufferError:true})
+      }
+      worker.postMessage({port:channel.port1},[channel.port1])
+      this.node.port.postMessage({bufferPort:channel.port2},[channel.port2])
+    }catch(error){
+      this.worker?.terminate();this.worker=null
+      this.node.port.postMessage({bufferError:true})
+    }
   }
 
   // Coalesce consecutive full project previews, e.g. a rapidly dragged knob.

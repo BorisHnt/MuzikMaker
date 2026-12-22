@@ -368,3 +368,16 @@ dialog section button{flex-shrink:0}
 .settings-metric{background:#131a1b;border:1px solid var(--line);border-radius:4px;padding:12px;min-height:67px}
 .settings-metric output{display:block;color:var(--paper);font:600 18px/1.5 Plex,monospace;font-variant-numeric:tabular-nums}
 .settings-note{margin-top:12px}
+.settings-performance{padding:15px 0;border-bottom:1px solid var(--line)}
+.settings-performance h3{margin-bottom:8px}
+.settings-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-weight:600;cursor:pointer}
+.settings-switch small{font-weight:400;margin-top:3px}
+.settings-switch input{width:18px;height:18px;flex-shrink:0}
+.settings-performance>small{margin-top:10px}
+.settings-fill{height:8px;background:#131a1b;border:1px solid var(--line);border-radius:3px;margin:12px 0;overflow:hidden}
+.settings-fill i{display:block;height:100%;width:0;background:var(--mint)}
+.settings-profile-table{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:10px}
+.settings-profile-table th,.settings-profile-table td{text-align:left;padding:9px 5px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.settings-profile-table th:first-child{width:55%}
+.settings-profile-table th{color:var(--quiet);font-size:10px;text-transform:uppercase}
+.settings-profile-table td:not(:first-child){font-variant-numeric:tabular-nums}

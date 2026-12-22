@@ -17,7 +17,7 @@ import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
 import { bindEffectOrder, moveEffect } from './fx-order.js'
 import { Audio } from './audio.js'
-import { readAudioSettings, saveAudioSettings, latencyMs, validLatencyMs } from './settings.js'
+import { readAudioSettings, saveAudioSettings, latencyMs, validLatencyMs, validBufferMs, performanceOptions } from './settings.js'
 import { setMidiCycle } from './clips.js'
 import { mountPianoViewport, revealPianoPitch, savePianoScroll } from './piano-viewport.js'
 import { captureNotes, deleteSelectedNotes, noteCursor, pasteNotes, selectedNotes, selectNotes,
@@ -217,7 +217,7 @@ function showPosition() {
   highlighted=playing?selector:null
 }
 
-let lastMeter, lastMeterAt=0, lastAudioDiagnostics=0
+let lastMeter, lastMeterAt=0, lastAudioDiagnostics=0, lastPerformance=null
 function showAudioDiagnostics() {
   const d=audio.diagnostics()
   if(ui.view==='settings')refreshSettings()
@@ -227,6 +227,8 @@ function showAudioDiagnostics() {
     ' · output '+ms(d.outputMs)+' · '+d.sampleRate+' Hz · underruns: '+(d.underruns??'unavailable')
 }
 function meter(data) {
+  if(data.performance)lastPerformance=data.performance
+  if(data.performanceOnly){if(ui.view==='settings')refreshSettings();return}
   lastMeter={levels:data.levels,master:data.master}
   lastMeterAt=Date.now()
   if(lastMeterAt-lastAudioDiagnostics>=1000) {
@@ -251,6 +253,7 @@ async function activate(restart=false) {
     if(ui.view==='settings')refreshSettings()
     await starting
     if(audioReconfiguring&&!restart)return false
+    audio.configurePerformance(performanceOptions(ui.audioSettings))
     audio.send({rackMeters:ui.view==='rack',chromaAnalyzer:visibleChroma})
     $('#audio span').textContent='Audio on'
     $('#audio').classList.add('ready')
@@ -281,14 +284,48 @@ function refreshSettings() {
   text('underrunMs',ms(d?.underrunMs))
   const custom=form.elements.customLatency
   custom.disabled=form.elements.latencyProfile.value!=='custom'
-  const selected={profile:form.elements.latencyProfile.value,customMs:ui.audioDraft.customMs}
-  const changed=selected.profile!==ui.audioSettings.profile||selected.customMs!==ui.audioSettings.customMs||new URLSearchParams(window.location.search).has('audioLatency')
+  const ring=form.elements.bufferMs
+  ring.disabled=!form.elements.rolling.checked
+  const changed=JSON.stringify(ui.audioDraft)!==JSON.stringify(ui.audioSettings)||new URLSearchParams(window.location.search).has('audioLatency')
   const busy=audioReconfiguring||!!audio.starting
-  const valid=custom.disabled||validLatencyMs(custom.valueAsNumber)
+  const valid=(custom.disabled||validLatencyMs(custom.valueAsNumber))&&(ring.disabled||validBufferMs(ring.valueAsNumber))
   form.querySelector('button[type=submit]').disabled=busy||playing||armed||!valid||!changed
   const status=$('#settings-status')
-  status.textContent=busy?'Restarting audio…':playing||armed?'Pause playback and disarm recording to apply.':!valid?'Enter a whole number between 5 and 200 ms.':changed?'Apply the profile. The audio engine will restart if active.':'Profile applied.'
+  status.textContent=busy?'Restarting audio…':playing||armed?'Pause playback and disarm recording to apply.':!valid?'Enter a valid whole number for latency or rolling buffer.':changed?'Apply the profile. The audio engine will restart if active.':'Profile applied.'
   main.querySelector('[data-settings-active]').textContent=latencyMs(ui.audioSettings)+' ms requested'
+  const perf=lastPerformance,profile=perf?.profile
+  text('mode',perf?.mode??(ui.audioSettings.rolling?'Rolling ready':'Direct'))
+  text('ringFill',ms(perf?.fillMs));text('ringTarget',ms(perf?.targetMs))
+  text('ringUnderruns',perf?.underruns??'—');text('ringGap',ms(perf?.underrunMs))
+  text('dspLoad',Number.isFinite(profile?.load)?profile.load.toFixed(1)+'%':'Unavailable')
+  text('dspPeak',ms(profile?.peakMs));text('overBudget',profile?.overBudget??'—')
+  text('sleeping',perf?.sleeping??'—')
+  const fill=main.querySelector('.settings-fill')
+  const percent=perf?.targetMs?Math.round(Math.min(1,perf.fillMs/perf.targetMs)*100):0
+  fill.setAttribute('aria-valuenow',percent)
+  fill.firstElementChild.style.width=percent+'%'
+  const rows=$('#dsp-profile-rows')
+  rows.replaceChildren()
+  if(profile?.units?.length) {
+    const totals=new Map()
+    for(const unit of profile.units)if(unit.track!=='master'){
+      const total=totals.get(unit.track)??{id:'total:'+unit.track,track:unit.track,type:'track total',ms:0,load:0}
+      total.ms+=unit.ms;total.load+=unit.load;totals.set(unit.track,total)
+    }
+    for(const unit of [...totals.values(),...profile.units].sort((a,b)=>b.load-a.load)){
+      const tr=document.createElement('tr')
+      const track=p.tracks.find(t=>t.id===unit.track)
+      const title=unit.id==='master'?'Master / '+unit.type:(track?.name??unit.track)+' / '+unit.type
+      for(const value of [title,unit.ms.toFixed(3)+' ms',unit.load.toFixed(1)+'%']){
+        const td=document.createElement('td');td.textContent=value;tr.append(td)
+      }
+      rows.append(tr)
+    }
+  }else{
+    const tr=document.createElement('tr'),td=document.createElement('td')
+    td.colSpan=3;td.textContent=profile?.available===false?'Direct worklet timer unavailable; rolling worker profiling is supported.':'Enable the profiler and play audio.'
+    tr.append(td);rows.append(tr)
+  }
 }
 
 function readSettingsDraft() {
@@ -296,7 +333,10 @@ function readSettingsDraft() {
   if(!form)return
   const custom=form.elements.customLatency
   ui.audioDraft={profile:form.elements.latencyProfile.value,
-    customMs:validLatencyMs(custom.valueAsNumber)?custom.valueAsNumber:ui.audioDraft.customMs}
+    customMs:validLatencyMs(custom.valueAsNumber)?custom.valueAsNumber:ui.audioDraft.customMs,
+    rolling:form.elements.rolling.checked,
+    bufferMs:validBufferMs(form.elements.bufferMs.valueAsNumber)?form.elements.bufferMs.valueAsNumber:ui.audioDraft.bufferMs,
+    profileCpu:form.elements.profileCpu.checked,sleep:form.elements.sleep.checked}
   refreshSettings()
 }
 
@@ -312,7 +352,7 @@ main.addEventListener('submit',async e=>{
   if(playing||armed||audioReconfiguring||audio.starting)return
   readSettingsDraft()
   const form=e.target
-  if(!form.reportValidity()||!form.elements.customLatency.disabled&&!validLatencyMs(form.elements.customLatency.valueAsNumber))return
+  if(!form.reportValidity()||!form.elements.customLatency.disabled&&!validLatencyMs(form.elements.customLatency.valueAsNumber)||!form.elements.bufferMs.disabled&&!validBufferMs(form.elements.bufferMs.valueAsNumber))return
   const next={...ui.audioDraft}, previous=ui.audioSettings
   const restart=latencyMs(next)!==audio.preferredMs
   const wasActive=audio.context?.state==='running'
@@ -331,6 +371,8 @@ main.addEventListener('submit',async e=>{
       $('#audio').title='Activate audio'
     }
     ui.audioSettings=next
+    lastPerformance=null
+    if(!restart)audio.configurePerformance(performanceOptions(next))
     const saved=saveAudioSettings(audioStorage,next)
     // An explicit choice replaces the old shareable URL override.
     const url=new URL(window.location.href)
@@ -339,7 +381,7 @@ main.addEventListener('submit',async e=>{
       try {window.history.replaceState(window.history.state,'',url)}catch{}
     }
     if(restart&&wasActive&&!await activate(true))notify('Latency applied · Click Audio on to retry activation')
-    else notify(saved?'Audio latency applied · '+latencyMs(next)+' ms':'Audio latency applied for this session · Storage unavailable')
+    else notify(saved?'Audio settings applied · '+latencyMs(next)+' ms':'Audio settings applied for this session · Storage unavailable')
   }catch(error) {
     ui.audioSettings=previous
     if(!audio.context||audio.context.state!=='running') {
@@ -362,7 +404,7 @@ function transport(play,reset=false) {
     meterRack(main,{levels:{}})
     main.querySelectorAll('meter').forEach(el=>el.value=0)
   }
-  audio.send({play,reset,seek:play?pendingSeek:undefined})
+  audio.send({play,reset,seek:play?pendingSeek:undefined,buffered:!armed})
   if(play)pendingSeek=undefined
   $('#play').classList.toggle('running',play)
   $('#play').setAttribute('aria-label',play?'Pause':'Play')

@@ -1,9 +1,16 @@
 import { Engine } from './engine.js'
+import { RenderProfiler } from './performance.js'
+import { RollingPlayback } from './rolling-buffer.js'
 
 class Studio extends AudioWorkletProcessor {
   constructor() {
     super()
     this.engine = new Engine(sampleRate)
+    this.engine.profiler=new RenderProfiler(sampleRate)
+    this.rolling=new RollingPlayback(sampleRate)
+    this.performanceOptions={rolling:false,bufferMs:250,profile:false,sleep:false}
+    this.nextPerformance=0
+    this.rollWait=0
     this.next = 0
     this.awake = false
     this.spectralFrame = false
@@ -12,13 +19,41 @@ class Studio extends AudioWorkletProcessor {
     this.chromaUnits=new Map()
     this.nextChroma=0
     this.port.onmessage = ({data}) => {
-      if(data.project) this.engine.update(data.project)
+      if(data.bufferPort){this.rolling.attach(data.bufferPort);this.rolling.mode='direct'}
+      if(data.bufferError||data.bufferDetach){
+        this.exitRolling(data.bufferError?'worker unavailable':'direct')
+        this.rolling.mode=data.bufferError?'worker unavailable':'direct'
+        this.rolling.port?.close();this.rolling.port=null
+      }
+      if(data.performanceOptions){
+        this.exitRolling('direct')
+        this.performanceOptions=data.performanceOptions
+        this.engine.profiler.enabled=!!data.performanceOptions.profile
+        this.engine.profiler.reset()
+        this.engine.sleepEnabled=!!data.performanceOptions.sleep
+      }
+      if(data.project){
+        this.exitRolling('live edit')
+        this.engine.update(data.project)
+      }
       if(data.rackMeters!==undefined)this.rackMeters=data.rackMeters
       if(data.chromaAnalyzer!==undefined)this.chromaIds=new Set(data.chromaAnalyzer)
       if(data.project||data.chromaAnalyzer!==undefined||data.rackMeters!==undefined)this.watchChroma()
-      if(data.seek!==undefined)this.engine.seek(data.seek)
+      const wasRolling=!!this.rolling.ring
+      if(data.seek!==undefined){
+        this.exitRolling('direct')
+        this.engine.seek(data.seek)
+      }
+      if(data.play===false||data.live||data.tap||data.buffered===false)this.exitRolling(data.live||data.tap?'live input':'direct')
+      const wasPlaying=this.playing
       if(data.play !== undefined) this.playing = data.play
+      if(this.playing&&(data.play===true&&!wasPlaying||data.seek!==undefined&&wasRolling)&&
+        data.buffered!==false&&this.engine.project?.song&&this.performanceOptions.rolling){
+        this.rollWait=0
+        this.rolling.start(this.engine.project,this.engine.frame,this.performanceOptions.bufferMs,this.performanceOptions)
+      }
       if(data.reset) {
+        this.exitRolling('direct')
         this.engine.reset()
         this.awake = false
       }
@@ -29,7 +64,16 @@ class Studio extends AudioWorkletProcessor {
         this.lastSound = currentFrame
       }
       if(this.playing) this.awake = true
+      if(data.play===false||data.reset||data.performanceOptions||data.bufferError||data.bufferDetach)
+        this.port.postMessage({performanceOnly:true,performance:{...this.rolling.stats(),profile:null,sleeping:0}})
     }
+  }
+  exitRolling(reason){
+    if(!this.rolling.ring)return
+    const e=this.engine,frame=this.rolling.frame
+    this.rolling.stop(reason)
+    e.seek(Math.floor(frame/e.duration))
+    e.frame=frame
   }
   watchChroma() {
     const next=new Map()
@@ -44,6 +88,28 @@ class Studio extends AudioWorkletProcessor {
     const e = this.engine
     if(!e.project || !this.awake) return true
     if(out[0].length!==128) throw Error('Unsupported render quantum')
+    if(this.rolling.error)this.exitRolling('worker unavailable')
+    if(this.rolling.ring){
+      const before=this.rolling.ring.count
+      this.rolling.render(out)
+      e.frame=this.rolling.frame
+      if(this.rolling.mode==='buffering'&&before===this.lastFill)this.rollWait+=out[0].length
+      else this.rollWait=0
+      this.lastFill=before
+      if(this.rollWait>sampleRate*3)this.exitRolling('worker stalled')
+      if(currentFrame>=this.next){
+        this.next=currentFrame+sampleRate/30
+        let peak=0
+        for(let i=0;i<out[0].length;i++)peak=Math.max(peak,Math.abs(out[0][i]),Math.abs(out[1][i]))
+        const message={position:e.position,elapsed:e.frame/e.duration,levels:{},effects:{},master:peak}
+        if(currentFrame>=this.nextPerformance){
+          this.nextPerformance=currentFrame+sampleRate/2
+          message.performance={...this.rolling.stats(),profile:this.rolling.profile,sleeping:this.rolling.sleeping}
+        }
+        this.port.postMessage(message)
+      }
+      return true
+    }
     e.render(out,this.playing)
     if(currentFrame>=this.next) {
       this.next = currentFrame+sampleRate/30
@@ -99,7 +165,13 @@ class Studio extends AudioWorkletProcessor {
           for(const trace of spectrum.post??[])transfer.push(trace.buffer)
         }
       }
-      this.port.postMessage({position:e.position,elapsed:e.frame/e.duration,levels,effects,master:e.peak},transfer)
+      const message={position:e.position,elapsed:e.frame/e.duration,levels,effects,master:e.peak}
+      if(currentFrame>=this.nextPerformance){
+        this.nextPerformance=currentFrame+sampleRate/2
+        message.performance={...this.rolling.stats(),profile:e.profiler?.report(),
+          sleeping:[...e.tracks.values()].filter(row=>row.sleeping).length}
+      }
+      this.port.postMessage(message,transfer)
       if(this.playing || e.peak>0.00001) this.lastSound=currentFrame
       else if(currentFrame-this.lastSound>sampleRate*8) this.awake=false
       e.peak = 0

@@ -129,7 +129,7 @@ export class Module {
         }
         while(ev<events.length&&events[ev].offset===i)this.onEvent(events[ev++]);
       }
-      for(let j=0;j<count;j++){const k=moving[j],a=automation[k];if(a){const v=a[i];if(Number.isFinite(v)){this.p[k]=this.sanitize(k,v);}}else this.p[k]=this.target[k]+this.coeff[k]*(this.p[k]-this.target[k]);}
+      for(let j=0;j<count;j++){const k=moving[j],a=automation[k];if(a){const v=a[i];if(Number.isFinite(v)){this.p[k]=this.sanitize(k,v);}}else {const target=this.target[k],before=this.p[k],after=target+this.coeff[k]*(before-target);this.p[k]=after===before?target:after;}}
       const x=Number.isFinite(il?.[i])?il[i]:0,y=Number.isFinite(ir?.[i])?ir[i]:0;
       const c=Number.isFinite(sl?.[i])?sl[i]:0,d=Number.isFinite(sr?.[i])?sr[i]:0;
       this.dryL=x;this.dryR=y;this.tick(x,y,c,d);
