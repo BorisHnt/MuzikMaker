@@ -84,6 +84,10 @@ export function settingsView(p,ui) {
       </div>
       <small class="settings-note">The browser may ignore the requested latency. Actual measurements depend on the device; unavailable statistics are not treated as zero.</small>
     </section>
+    <section class="settings-panel" aria-labelledby="monitor-heading">
+      <div class="settings-section-head"><h3 id="monitor-heading">MCP audio monitor</h3><span data-setting-metric="monitor">Off</span></div>
+      <div class="settings-actions"><small>30 seconds of stereo Master output in local memory. No microphone. Audio leaves the browser only on explicit MCP excerpt requests. Stopping clears the capture.</small><button type="button" class="settings-apply" id="audio-monitor-toggle">Enable</button></div>
+    </section>
     <section class="settings-panel" aria-labelledby="performance-heading">
       <div class="settings-section-head"><h3 id="performance-heading">DSP performance</h3><span data-setting-metric="mode">Direct</span></div>
       <div class="settings-metrics">

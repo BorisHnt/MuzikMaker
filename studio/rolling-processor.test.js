@@ -24,7 +24,13 @@ test('Real worklet switches worker PCM playback to live DSP on an edit and ignor
     assert.ok(studio.rolling.ring)
     assert.equal(studio.rolling.ring.count,studio.rolling.target)
     const out=[[new Float32Array(128),new Float32Array(128)]]
+    send({monitor:{id:'start',action:'start'}})
     studio.process([],out)
+    send({monitor:{id:'read',action:'read',seconds:1}})
+    const capture=messages.find(m=>m.monitorReply==='read').value
+    assert.deepEqual(capture.left,out[0][0]);assert.deepEqual(capture.right,out[0][1])
+    send({monitor:{id:'stop',action:'stop'}})
+    assert.equal(studio.monitor,null)
     assert.equal(studio.rolling.mode,'rolling')
     assert.equal(studio.engine.frame,128)
     const generation=studio.rolling.generation

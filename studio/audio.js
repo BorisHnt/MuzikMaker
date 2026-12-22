@@ -31,7 +31,10 @@ export class Audio {
             numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2]
           })
           this.node.onprocessorerror = () => error('Audio engine stopped. Reload to restart.')
-          this.node.port.onmessage = ({data}) => meter(data)
+          this.node.port.onmessage = ({data}) => {
+            if(data.monitorReply){const pending=this.monitorPending?.get(data.monitorReply);if(pending){this.monitorPending.delete(data.monitorReply);clearTimeout(pending.timer);data.error?pending.reject(Error(data.error)):pending.resolve(data.value)}}
+            else meter(data)
+          }
           this.node.connect(this.context.destination)
         })
       }
@@ -49,8 +52,11 @@ export class Audio {
     if(this.projectTimer!==undefined)clearTimeout(this.projectTimer)
     this.projectTimer=undefined
     this.pendingProject=undefined
+    for(const pending of this.monitorPending?.values()??[]){clearTimeout(pending.timer);pending.reject(Error("Audio restarted"))}
+    this.monitorPending?.clear()
     const node=this.node, context=this.context
     this.node=this.context=this.ready=null
+    this.monitorEnabled=false
     this.worker?.terminate();this.worker=null;this.performanceConfig=null
     if(node) {
       node.port.onmessage=null
@@ -125,6 +131,17 @@ export class Audio {
       this.flushProject()
       this.node.port.postMessage(data)
     }
+  }
+
+  monitorRequest(action,seconds,offset) {
+    if(!this.node||this.context?.state!=='running')throw Error('Enable Audio on first')
+    this.monitorPending??=new Map()
+    const id=crypto.randomUUID()
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{this.monitorPending.delete(id);reject(Error('Audio monitor timed out'))},2500)
+      this.monitorPending.set(id,{resolve:value=>{if(action!=='read')this.monitorEnabled=!!value.enabled;resolve(value)},reject,timer})
+      this.node.port.postMessage({monitor:{id,action,seconds,offset}})
+    })
   }
 
   diagnostics() {

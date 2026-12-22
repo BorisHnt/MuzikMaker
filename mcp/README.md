@@ -93,3 +93,14 @@ Références : [Cloudflare remote MCP](https://developers.cloudflare.com/agents/
 - `session_info` : résumé actuel des diagnostics, sans liste de modules.
 - `get_performance` : état actuel, mesures DSP par unité, historique local à 1 Hz (300 échantillons maximum). Arguments limit (1–60, défaut 15), offset (0–299, défaut 0) et include_modules (défaut true). L'historique ne contient ni audio ni projet et est effacé au rechargement. Les intervalles en arrière-plan peuvent être plus longs.
 - Activer DSP profiler dans Settings pour obtenir les timings. La charge DSP est un rapport temps de calcul / durée d'un bloc de 128 frames, pas le pourcentage CPU global. La mémoire PCM du tampon est mesurée en octets ; les statistiques du heap JS dépendent du navigateur et ne représentent pas la RAM globale. Les mesures absentes, désactivées ou périmées sont nulles.
+
+
+## Moniteur audio MCP v0.3.6
+
+- `audio_monitor` start/status/stop : mémoire roulante locale de 30 secondes du Master post-limiteur (y compris les silences émis lors des ruptures du tampon de lecture). Désactivée par défaut, effacée par stop, par reconfiguration audio ou par rechargement. Un seek réinitialise l'historique pour éviter les extraits discontinus. Aucun microphone ni transfert continu. Le bouton Settings permet d'activer ou d'arrêter localement la capture.
+- `capture_audio` : extrait stéréo PCM16 WAV de 0,25 à 5 s, débit maximal 48 kHz ; offset_seconds permet de remonter dans le tampon. Le résultat MCP est un bloc audio natif et des métadonnées JSON, pas du base64 dans le texte.
+- `analyze_spectrum` : FFT Hann 4096 points, puissance moyenne stéréo par bandes, pics, centroïde ; maximum 32 fenêtres par extrait.
+- `analyze_mix` : RMS non pondéré, sample peak, crest factor, échantillons saturés, corrélation stéréo et pourcentage d'énergie Side. Pas de vrais LUFS ou true peak à ce stade. Silence = dBFS null.
+- `render_audio` : rendu hors temps réel (master ou piste solo, sidechain conservée), limité à 5 secondes, accessible même si Audio on est désactivé. Démarrer avec action start et start_step, seconds, track facultatif ; lire avec action read et job_id. Disponible seulement à l'arrêt au lancement pour éviter la contention CPU ; cancel supprime le job. Un seul job conservé. Un rendu qui débute au milieu du morceau peut différer des tails de l'audio live.
+- FFT, métriques, encodage et rendu hors temps réel sont exécutés dans un Worker dédié. Seule la copie PCM bornée est faite dans l'AudioWorklet ; allocation supplémentaire d'environ 10,1 Mio à 44,1 kHz quand activé. Les analyses n'envoient pas de PCM ; seuls capture_audio et render_audio/read transmettent un extrait demandé, via le bridge authentifié existant. Aucun extrait stocké côté Cloudflare.
+- La compatibilité du bloc audio avec l'interface et le modèle ChatGPT doit être validée sur une session réelle.

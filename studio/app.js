@@ -17,6 +17,7 @@ import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
 import { bindEffectOrder, moveEffect } from './fx-order.js'
 import { PerformanceLog, performanceSnapshot } from './performance-log.js'
+import { AudioMonitor } from './audio-monitor.js'
 import { Audio } from './audio.js'
 import { readAudioSettings, saveAudioSettings, latencyMs, validLatencyMs, validBufferMs, performanceOptions } from './settings.js'
 import { setMidiCycle } from './clips.js'
@@ -33,6 +34,7 @@ let audioStorage
 try {audioStorage=window.localStorage}catch{}
 const initialAudioSettings=readAudioSettings(window.location.search,audioStorage)
 const audio = new Audio(latencyMs(initialAudioSettings))
+const audioMonitor=new AudioMonitor(audio)
 let audioReconfiguring=false
 let p = upgrade(demo()), playing=false, armed=false, position=0, elapsed=0, timer
 p.arrangement.sections=['Intro','Groove','Break','Drop'].map((name,i)=>({name,start:i*p.division}))
@@ -302,6 +304,9 @@ function refreshSettings() {
   const status=$('#settings-status')
   status.textContent=busy?'Restarting audio…':playing||armed?'Pause playback and disarm recording to apply.':!valid?'Enter a valid whole number for latency or rolling buffer.':changed?'Apply the profile. The audio engine will restart if active.':'Profile applied.'
   main.querySelector('[data-settings-active]').textContent=latencyMs(ui.audioSettings)+' ms requested'
+  text('monitor',audio.monitorEnabled?'Capturing locally':'Off')
+  const monitorToggle=$('#audio-monitor-toggle')
+  if(monitorToggle){monitorToggle.textContent=audio.monitorEnabled?'Stop & clear':'Enable';monitorToggle.disabled=audio.context?.state!=='running'}
   const perf=lastPerformance,profile=perf?.profile
   text('mode',perf?.mode??(ui.audioSettings.rolling?'Rolling ready':'Direct'))
   text('ringFill',ms(perf?.fillMs));text('ringTarget',ms(perf?.targetMs))
@@ -349,6 +354,17 @@ function readSettingsDraft() {
   refreshSettings()
 }
 
+async function setAudioMonitor(action){
+  const value=await audioMonitor.monitor({action})
+  if(action!=='status'){notify(value.enabled?'Audio monitor · Capturing Master locally':'Audio monitor · Stopped and cleared');if(ui.view==='settings')refreshSettings()}
+  return value
+}
+main.addEventListener('click',async e=>{
+  if(e.target.id!=='audio-monitor-toggle')return
+  const button=e.target;button.disabled=true
+  try{await setAudioMonitor(audio.monitorEnabled?'stop':'start')}
+  catch(error){notify(error.message);refreshSettings()}
+})
 main.addEventListener('input',e=>{
   if(e.target.closest('#audio-settings'))readSettingsDraft()
 })
@@ -1246,6 +1262,9 @@ connectMCP(async (name,args)=>{
   if(name==='list_modules')return catalogInfo(args)
   if(name==='get_project')return projectInfo(structuredClone(p),args)
   if(name==='get_automation')return readAutomation(p,args)
+  if(name==='audio_monitor')return setAudioMonitor(args.action)
+  if(['capture_audio','analyze_mix','analyze_spectrum'].includes(name))return audioMonitor.capture(name,args)
+  if(name==='render_audio')return audioMonitor.render(args,p,playing)
   if(name==='get_performance')return performanceLog.read(capturePerformance(),args)
   if(name==='session_info') {
     const meter=Date.now()-lastMeterAt<750?lastMeter:null

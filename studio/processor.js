@@ -1,3 +1,4 @@
+import { MonitorRing } from './audio-monitor-ring.js'
 import { Engine } from './engine.js'
 import { RenderProfiler } from './performance.js'
 import { RollingPlayback } from './rolling-buffer.js'
@@ -19,6 +20,16 @@ class Studio extends AudioWorkletProcessor {
     this.chromaUnits=new Map()
     this.nextChroma=0
     this.port.onmessage = ({data}) => {
+      if(data.monitor){
+        const {id,action,seconds,offset}=data.monitor
+        try{
+          if(action==='start')this.monitor??=new MonitorRing(sampleRate)
+          if(action==='stop')this.monitor=null
+          const value=action==='read'?(this.monitor?.read(seconds,offset)??(()=>{throw Error('Start audio monitor first')})()):(this.monitor?.status()??{enabled:false})
+          this.port.postMessage({monitorReply:id,value},action==='read'?[value.left.buffer,value.right.buffer]:[])
+        }catch(e){this.port.postMessage({monitorReply:id,error:String(e.message||e)})}
+        return
+      }
       if(data.bufferPort){this.rolling.attach(data.bufferPort);this.rolling.mode='direct'}
       if(data.bufferError||data.bufferDetach){
         this.exitRolling(data.bufferError?'worker unavailable':'direct')
@@ -41,6 +52,7 @@ class Studio extends AudioWorkletProcessor {
       if(data.project||data.chromaAnalyzer!==undefined||data.rackMeters!==undefined)this.watchChroma()
       const wasRolling=!!this.rolling.ring
       if(data.seek!==undefined){
+        this.monitor?.clear()
         this.exitRolling('direct')
         this.engine.seek(data.seek)
       }
@@ -92,6 +104,7 @@ class Studio extends AudioWorkletProcessor {
     if(this.rolling.ring){
       const before=this.rolling.ring.count
       this.rolling.render(out)
+      this.monitor?.write(out,currentFrame+out[0].length)
       e.frame=this.rolling.frame
       if(this.rolling.mode==='buffering'&&before===this.lastFill)this.rollWait+=out[0].length
       else this.rollWait=0
@@ -111,6 +124,7 @@ class Studio extends AudioWorkletProcessor {
       return true
     }
     e.render(out,this.playing)
+    this.monitor?.write(out,currentFrame+out[0].length)
     if(currentFrame>=this.next) {
       this.next = currentFrame+sampleRate/30
       const levels = {}, effects = {}

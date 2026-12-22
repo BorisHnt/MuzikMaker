@@ -46,7 +46,7 @@ test('MCP initialization, list and offline tool call',async()=>{
   const init=await (await call('initialize',{protocolVersion:'2025-11-25'})).json()
   assert.equal(init.result.protocolVersion,'2025-11-25')
   const listing=await (await call('tools/list')).json()
-  assert.deepEqual(listing.result.tools.map(t=>t.name),['studio_status','list_modules','get_project','get_automation','session_info','get_performance','edit_project','history','transport','audition','focus'])
+  assert.deepEqual(listing.result.tools.map(t=>t.name),['studio_status','list_modules','get_project','get_automation','session_info','get_performance','audio_monitor','capture_audio','analyze_mix','analyze_spectrum','render_audio','edit_project','history','transport','audition','focus'])
   const status=await (await call('tools/call',{name:'studio_status'})).json()
   assert.equal(JSON.parse(status.result.content[0].text).online,false)
 })
@@ -332,4 +332,11 @@ test('MCP performance and transport requests are forwarded to the selected studi
     assert.equal(JSON.parse((await res.json()).result.content[0].text).ok,true)
     assert.deepEqual(seen.at(-1),{name,args})
   }
+})
+test('Audio tools return a typed MCP audio block, never base64 in metadata or analysis results',async()=>{
+  const b={callStudio:async()=>({mix:{peakDbfs:-6},audio:{mimeType:'audio/wav',data:'AA==',sampleRate:48000}})}
+  const call=async name=>(await (await protocol(post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name}}),b)).json()).result
+  const result=await call('capture_audio')
+  assert.deepEqual(result.content[1],{type:'audio',mimeType:'audio/wav',data:'AA=='})
+  assert.equal(JSON.parse(result.content[0].text).audio.data,undefined)
 })
