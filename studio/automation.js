@@ -118,6 +118,7 @@ export class Automation {
     this.project=p
     this.buses=new Map()
     this.controls=[]
+    this.positions=new Float64Array(128)
     this.atlasMasks=new Map()
     if(!p.lanes?.length)return
     const specs=targets(p), grouped=new Map()
@@ -148,10 +149,15 @@ export class Automation {
 
   fill(frame,duration) {
     const p=this.project
+    if(!this.controls.length)return
+    // All lanes share this clock; compute it once per sample, not once per lane.
+    for(let i=0;i<128;i++) {
+      const step=(frame+i)/duration
+      this.positions[i]=p.song?songTime(p,step):step%this.length
+    }
     for(const c of this.controls) {
       for(let i=0;i<128;i++) {
-        const step=(frame+i)/duration
-        const at=p.song?songTime(p,step):step%this.length
+        const at=this.positions[i]
         if(c.song) {
           c.samples[i]=valueAt(c.song,at)
           if(c.mask)c.mask[i]=1

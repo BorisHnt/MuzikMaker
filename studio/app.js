@@ -211,10 +211,21 @@ function showPosition() {
   highlighted=playing?selector:null
 }
 
-let lastMeter, lastMeterAt=0
+let lastMeter, lastMeterAt=0, lastAudioDiagnostics=0
+function showAudioDiagnostics() {
+  const d=audio.diagnostics()
+  if(!d)return
+  const ms=n=>n===null?'unavailable':n.toFixed(1)+' ms'
+  $('#audio').title='Audio · requested '+ms(d.requestedMs)+' · engine '+ms(d.baseMs)+
+    ' · output '+ms(d.outputMs)+' · '+d.sampleRate+' Hz · underruns: '+(d.underruns??'unavailable')
+}
 function meter(data) {
   lastMeter={levels:data.levels,master:data.master}
   lastMeterAt=Date.now()
+  if(lastMeterAt-lastAudioDiagnostics>=1000) {
+    lastAudioDiagnostics=lastMeterAt
+    showAudioDiagnostics()
+  }
   if(ui.view==='rack') meterRack(main,data)
   if(playing) { position=data.position; elapsed=data.elapsed; showPosition() }
   if(ui.view==='arranger')for(const el of main.querySelectorAll('[data-level]'))
@@ -232,6 +243,7 @@ async function activate() {
     audio.send({rackMeters:ui.view==='rack',chromaAnalyzer:visibleChroma})
     $('#audio span').textContent='Audio on'
     $('#audio').classList.add('ready')
+    showAudioDiagnostics()
     return true
   } catch(e) { notify('Audio unavailable · '+e.message); return false }
 }
