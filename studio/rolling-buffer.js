@@ -79,5 +79,5 @@ export class RollingPlayback {
     this.generation++;this.ring=null;this.inFlight=0;this.mode=reason;this.profile=null;this.error=null
   }
   stats(){return {mode:this.mode,fillMs:this.ring?this.ring.count*1000/this.rate:0,
-    targetMs:this.ring?this.target*1000/this.rate:0,underruns:this.underruns,underrunMs:this.underrunFrames*1000/this.rate}}
+    targetMs:this.ring?this.target*1000/this.rate:0,bufferBytes:this.ring?this.ring.left.byteLength+this.ring.right.byteLength:0,queuedBytes:this.ring?this.ring.count*8:0,underruns:this.underruns,underrunMs:this.underrunFrames*1000/this.rate}}
 }

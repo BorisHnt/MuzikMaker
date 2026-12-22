@@ -85,3 +85,11 @@ Le Worker a été déployé via l'API Cloudflare à partir des quatre fichiers J
 Tests : `npm test` (studio, DSP, OAuth/PKCE, contrat MCP, révisions et édition). Le serveur Node local sert l'interface, pas le serveur MCP ; son navigateur peut s'appairer au Worker. Le Worker n'accepte les origines de navigateur que du domaine Vercel ci-dessus et de localhost/127.0.0.1 en développement.
 
 Références : [Cloudflare remote MCP](https://developers.cloudflare.com/agents/model-context-protocol/guides/remote-mcp-server/), [OpenAI OAuth](https://developers.openai.com/plugins/build/auth), [DO WebSockets](https://developers.cloudflare.com/durable-objects/examples/websocket-hibernation-server/).
+
+## Diagnostics MCP v0.3.5
+
+- `transport` : play, pause, stop et seek (step à zéro). Audio on doit avoir été activé localement.
+- `focus` : la vue settings est également accessible.
+- `session_info` : résumé actuel des diagnostics, sans liste de modules.
+- `get_performance` : état actuel, mesures DSP par unité, historique local à 1 Hz (300 échantillons maximum). Arguments limit (1–60, défaut 15), offset (0–299, défaut 0) et include_modules (défaut true). L'historique ne contient ni audio ni projet et est effacé au rechargement. Les intervalles en arrière-plan peuvent être plus longs.
+- Activer DSP profiler dans Settings pour obtenir les timings. La charge DSP est un rapport temps de calcul / durée d'un bloc de 128 frames, pas le pourcentage CPU global. La mémoire PCM du tampon est mesurée en octets ; les statistiques du heap JS dépendent du navigateur et ne représentent pas la RAM globale. Les mesures absentes, désactivées ou périmées sont nulles.

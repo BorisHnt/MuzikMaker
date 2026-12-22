@@ -121,7 +121,9 @@ export const tools = [
     {track,track_only:bool,detail:bool,pattern,compact:bool,include_targets:bool,from:num('First note start in steps, inclusive'),to:num('Last note start in steps, exclusive')},[],true),
   tool('get_automation','Read automation curves with their actual point values. Filter by lane, target, track or scope.',
     {id:str('Lane UUID'),target:str('Automation target ID'),track,scope:scopePattern},[],true),
-  tool('session_info','Read playback position, selected track, current view, audio readiness, recent track peaks and undo availability.',{},[],true),
+  tool('session_info','Read playback position, selected track, current view, audio readiness, recent track peaks, audio performance summary and undo availability.',{},[],true),
+  tool('get_performance','Read current audio/DSP diagnostics and recent local performance history. DSP load is relative to the render deadline, not system CPU. Memory is limited to the stereo ring and optional browser JS heap. Enable DSP profiler in Settings for timings.',
+    {limit:{type:'integer',minimum:1,maximum:60,description:'Number of one-second historical samples (default 15)'},offset:{type:'integer',minimum:0,maximum:299,description:'Skip this many newest historical samples (default 0)'},include_modules:{...bool,description:'Include current per-module DSP timings (default true)'}},[],true),
   tool('edit_project','Apply a validated batch atomically through the studio undo history. Use the revision from get_project. The project is local to the authenticated browser.',
     {revision:str('Revision from get_project'),operations:{type:'array',minItems:1,maxItems:64,items:{oneOf:operations}}},['revision','operations'],false),
   tool('history','Undo or redo the latest project edit in the studio, guarded by its current revision.',
@@ -132,5 +134,5 @@ export const tools = [
     {track,notes:{type:'array',minItems:1,maxItems:8,uniqueItems:true,items:{type:'integer',minimum:12,maximum:119}},
       velocity:{type:'integer',minimum:1,maximum:127},duration_ms:{type:'integer',minimum:40,maximum:3000}},['track'],false,false),
   tool('focus','Show a studio view and optionally select a track or arranger clip. Playback and project data are unchanged.',
-    {view:{enum:['rack','sequencer','arranger','mixer','routing']},track,clip},['view'],false,false)
+    {view:{enum:['rack','sequencer','arranger','mixer','routing','settings']},track,clip},['view'],false,false)
 ]

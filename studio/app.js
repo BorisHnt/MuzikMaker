@@ -16,6 +16,7 @@ import { currentGenome, genetics, loadGenome, saveGenome, applyPad } from './gen
 import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
 import { bindEffectOrder, moveEffect } from './fx-order.js'
+import { PerformanceLog, performanceSnapshot } from './performance-log.js'
 import { Audio } from './audio.js'
 import { readAudioSettings, saveAudioSettings, latencyMs, validLatencyMs, validBufferMs, performanceOptions } from './settings.js'
 import { setMidiCycle } from './clips.js'
@@ -217,7 +218,15 @@ function showPosition() {
   highlighted=playing?selector:null
 }
 
-let lastMeter, lastMeterAt=0, lastAudioDiagnostics=0, lastPerformance=null
+let lastMeter, lastMeterAt=0, lastAudioDiagnostics=0, lastPerformance=null, lastPerformanceAt=0
+const performanceLog=new PerformanceLog()
+function capturePerformance(){
+  let heap
+  try{heap=globalThis.performance?.memory}catch{}
+  return performanceSnapshot({audio:audio.diagnostics(),active:audio.context?.state==='running',
+    playing,position,settings:ui.audioSettings,performance:lastPerformance,performanceAt:lastPerformanceAt,heap})
+}
+setInterval(()=>performanceLog.append(capturePerformance()),1000)
 function showAudioDiagnostics() {
   const d=audio.diagnostics()
   if(ui.view==='settings')refreshSettings()
@@ -227,7 +236,7 @@ function showAudioDiagnostics() {
     ' · output '+ms(d.outputMs)+' · '+d.sampleRate+' Hz · underruns: '+(d.underruns??'unavailable')
 }
 function meter(data) {
-  if(data.performance)lastPerformance=data.performance
+  if(data.performance){lastPerformance=data.performance;lastPerformanceAt=Date.now()}
   if(data.performanceOnly){if(ui.view==='settings')refreshSettings();return}
   lastMeter={levels:data.levels,master:data.master}
   lastMeterAt=Date.now()
@@ -1217,7 +1226,7 @@ function focusStudio(args) {
   render()
   if(clip)main.querySelector('[data-clip="'+clip.id+'"]')?.scrollIntoView({block:'nearest',inline:'center'})
   else window.scrollTo(0,0)
-  return {view:ui.view,track:p.tracks[ui.row].id,clip:ui.clip}
+  return {view:ui.view,track:p.tracks[ui.row]?.id??null,clip:ui.clip}
 }
 
 function seekFromMcp(step) {
@@ -1237,11 +1246,12 @@ connectMCP(async (name,args)=>{
   if(name==='list_modules')return catalogInfo(args)
   if(name==='get_project')return projectInfo(structuredClone(p),args)
   if(name==='get_automation')return readAutomation(p,args)
+  if(name==='get_performance')return performanceLog.read(capturePerformance(),args)
   if(name==='session_info') {
     const meter=Date.now()-lastMeterAt<750?lastMeter:null
-    return {playing,armed,position,view:ui.view,track:p.tracks[ui.row].id,clip:ui.clip??null,
+    return {playing,armed,position,view:ui.view,track:p.tracks[ui.row]?.id??null,clip:ui.clip??null,
       audio_on:!!audio.node&&audio.context?.state==='running',undo:undo.length>0,redo:redo.length>0,
-      peaks:meter?.levels??{},masterPeak:meter?.master??0}
+      peaks:meter?.levels??{},masterPeak:meter?.master??0,performance:performanceLog.read(capturePerformance(),{limit:1,include_modules:false}).latest}
   }
   if(name==='audition')return audition(args)
   if(name==='focus')return focusStudio(args)

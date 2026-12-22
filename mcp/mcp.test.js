@@ -46,7 +46,7 @@ test('MCP initialization, list and offline tool call',async()=>{
   const init=await (await call('initialize',{protocolVersion:'2025-11-25'})).json()
   assert.equal(init.result.protocolVersion,'2025-11-25')
   const listing=await (await call('tools/list')).json()
-  assert.deepEqual(listing.result.tools.map(t=>t.name),['studio_status','list_modules','get_project','get_automation','session_info','edit_project','history','transport','audition','focus'])
+  assert.deepEqual(listing.result.tools.map(t=>t.name),['studio_status','list_modules','get_project','get_automation','session_info','get_performance','edit_project','history','transport','audition','focus'])
   const status=await (await call('tools/call',{name:'studio_status'})).json()
   assert.equal(JSON.parse(status.result.content[0].text).online,false)
 })
@@ -322,4 +322,14 @@ test('MCP merges selected MIDI clips and returns a usable alias for the result',
   assert.equal(clip.id,results.find(r=>r.op==='merge_midi_clips').id)
   assert.deepEqual([clip.name,clip.start,clip.length,clip.period],['Combined MIDI',16,48,48])
   assert.deepEqual(t.patterns[clip.pattern].map(n=>n.start),[0,33])
+})
+
+test('MCP performance and transport requests are forwarded to the selected studio',async()=>{
+  const seen=[]
+  const b={callStudio:async(name,args)=>{seen.push({name,args});return {ok:true}}}
+  for(const [name,args] of [['get_performance',{limit:30,include_modules:true,studio_id:'test'}],['transport',{action:'play'}],['transport',{action:'pause'}],['transport',{action:'stop'}]]){
+    const res=await protocol(post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}),b)
+    assert.equal(JSON.parse((await res.json()).result.content[0].text).ok,true)
+    assert.deepEqual(seen.at(-1),{name,args})
+  }
 })
