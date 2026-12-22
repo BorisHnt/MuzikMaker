@@ -17,6 +17,7 @@ import { targets } from './automation.js'
 import { changeLane, drawLane, laneAction, lanePosition } from './lanes.js'
 import { bindEffectOrder, moveEffect } from './fx-order.js'
 import { Audio } from './audio.js'
+import { readAudioSettings, saveAudioSettings, latencyMs, validLatencyMs } from './settings.js'
 import { setMidiCycle } from './clips.js'
 import { mountPianoViewport, revealPianoPitch, savePianoScroll } from './piano-viewport.js'
 import { captureNotes, deleteSelectedNotes, noteCursor, pasteNotes, selectedNotes, selectNotes,
@@ -27,10 +28,14 @@ const $ = s=>document.querySelector(s)
 const main = $('main'), dialog = $('dialog'), titleInput = $('#project-title')
 const key = 'muzikmaker.v1'
 const viewKey = 'muzikmaker.view'
-const audio = new Audio()
+let audioStorage
+try {audioStorage=window.localStorage}catch{}
+const initialAudioSettings=readAudioSettings(window.location.search,audioStorage)
+const audio = new Audio(latencyMs(initialAudioSettings))
+let audioReconfiguring=false
 let p = upgrade(demo()), playing=false, armed=false, position=0, elapsed=0, timer
 p.arrangement.sections=['Intro','Groove','Break','Drop'].map((name,i)=>({name,start:i*p.division}))
-const ui = {view:restoreStudioView(),row:1,step:12,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
+const ui = {audioSettings:initialAudioSettings,audioDraft:{...initialAudioSettings},view:restoreStudioView(),row:1,step:12,open:new Set(),tool:'draw',octaves:{},folded:new Set(),lane:'velocity',scale:'all',snap:null}
 const editProject=()=>editing(p,ui)
 const undo=[], redo=[]
 let pendingSeek
@@ -182,6 +187,7 @@ function render() {
     undo:()=>history(undo,redo),hasUndo:()=>undo.length>0,bpm:()=>p.bpm,notify
   }).catch(e=>{console.error(e);notify('Could not load rack artwork')})
   observeChroma()
+  if(ui.view==='settings')refreshSettings()
   showPosition()
 }
 
@@ -214,6 +220,7 @@ function showPosition() {
 let lastMeter, lastMeterAt=0, lastAudioDiagnostics=0
 function showAudioDiagnostics() {
   const d=audio.diagnostics()
+  if(ui.view==='settings')refreshSettings()
   if(!d)return
   const ms=n=>n===null?'unavailable':n.toFixed(1)+' ms'
   $('#audio').title='Audio · requested '+ms(d.requestedMs)+' · engine '+ms(d.baseMs)+
@@ -237,17 +244,116 @@ function meter(data) {
   }
 }
 
-async function activate() {
+async function activate(restart=false) {
+  if(audioReconfiguring&&!restart)return false
   try {
-    await audio.start(p,meter,notify)
+    const starting=audio.start(p,meter,notify)
+    if(ui.view==='settings')refreshSettings()
+    await starting
+    if(audioReconfiguring&&!restart)return false
     audio.send({rackMeters:ui.view==='rack',chromaAnalyzer:visibleChroma})
     $('#audio span').textContent='Audio on'
     $('#audio').classList.add('ready')
     showAudioDiagnostics()
     return true
-  } catch(e) { notify('Audio unavailable · '+e.message); return false }
+  } catch(e) {
+    $('#audio span').textContent='Audio off'
+    $('#audio').classList.remove('ready')
+    notify('Audio unavailable · '+e.message); return false
+  }
+  finally {if(ui.view==='settings')refreshSettings()}
 }
+function refreshSettings() {
+  const form=$('#audio-settings')
+  if(!form)return
+  const d=audio.diagnostics()
+  const text=(key,value)=>{
+    const el=main.querySelector('[data-setting-metric="'+key+'"]')
+    if(el)el.textContent=value
+  }
+  const ms=n=>Number.isFinite(n)?n.toFixed(1)+' ms':'Unavailable'
+  text('state',audioReconfiguring?'Restarting':audio.context?.state==='running'?'Audio on':'Audio off')
+  text('requested',ms(d?.requestedMs??latencyMs(ui.audioSettings)))
+  text('base',ms(d?.baseMs))
+  text('output',ms(d?.outputMs))
+  text('sampleRate',Number.isFinite(d?.sampleRate)?d.sampleRate.toLocaleString('en-US')+' Hz':'Unavailable')
+  text('underruns',d?.underruns??'Unavailable')
+  text('underrunMs',ms(d?.underrunMs))
+  const custom=form.elements.customLatency
+  custom.disabled=form.elements.latencyProfile.value!=='custom'
+  const selected={profile:form.elements.latencyProfile.value,customMs:ui.audioDraft.customMs}
+  const changed=selected.profile!==ui.audioSettings.profile||selected.customMs!==ui.audioSettings.customMs||new URLSearchParams(window.location.search).has('audioLatency')
+  const busy=audioReconfiguring||!!audio.starting
+  const valid=custom.disabled||validLatencyMs(custom.valueAsNumber)
+  form.querySelector('button[type=submit]').disabled=busy||playing||armed||!valid||!changed
+  const status=$('#settings-status')
+  status.textContent=busy?'Restarting audio…':playing||armed?'Pause playback and disarm recording to apply.':!valid?'Enter a whole number between 5 and 200 ms.':changed?'Apply the profile. The audio engine will restart if active.':'Profile applied.'
+  main.querySelector('[data-settings-active]').textContent=latencyMs(ui.audioSettings)+' ms requested'
+}
+
+function readSettingsDraft() {
+  const form=$('#audio-settings')
+  if(!form)return
+  const custom=form.elements.customLatency
+  ui.audioDraft={profile:form.elements.latencyProfile.value,
+    customMs:validLatencyMs(custom.valueAsNumber)?custom.valueAsNumber:ui.audioDraft.customMs}
+  refreshSettings()
+}
+
+main.addEventListener('input',e=>{
+  if(e.target.closest('#audio-settings'))readSettingsDraft()
+})
+main.addEventListener('change',e=>{
+  if(e.target.closest('#audio-settings'))readSettingsDraft()
+})
+main.addEventListener('submit',async e=>{
+  if(e.target.id!=='audio-settings')return
+  e.preventDefault()
+  if(playing||armed||audioReconfiguring||audio.starting)return
+  readSettingsDraft()
+  const form=e.target
+  if(!form.reportValidity()||!form.elements.customLatency.disabled&&!validLatencyMs(form.elements.customLatency.valueAsNumber))return
+  const next={...ui.audioDraft}, previous=ui.audioSettings
+  const restart=latencyMs(next)!==audio.preferredMs
+  const wasActive=audio.context?.state==='running'
+  audioReconfiguring=true
+  refreshSettings()
+  try {
+    if(restart) {
+      stopAudition()
+      releaseKeys()
+      lastMeter=null
+      // Restarting clears voices and tails; restore playback at the previous step.
+      if(audio.context)pendingSeek=Math.floor(position)
+      await audio.setLatency(latencyMs(next))
+      $('#audio span').textContent='Audio off'
+      $('#audio').classList.remove('ready')
+      $('#audio').title='Activate audio'
+    }
+    ui.audioSettings=next
+    const saved=saveAudioSettings(audioStorage,next)
+    // An explicit choice replaces the old shareable URL override.
+    const url=new URL(window.location.href)
+    if(url.searchParams.has('audioLatency')) {
+      url.searchParams.delete('audioLatency')
+      try {window.history.replaceState(window.history.state,'',url)}catch{}
+    }
+    if(restart&&wasActive&&!await activate(true))notify('Latency applied · Click Audio on to retry activation')
+    else notify(saved?'Audio latency applied · '+latencyMs(next)+' ms':'Audio latency applied for this session · Storage unavailable')
+  }catch(error) {
+    ui.audioSettings=previous
+    if(!audio.context||audio.context.state!=='running') {
+      $('#audio span').textContent='Audio off'
+      $('#audio').classList.remove('ready')
+    }
+    notify('Could not apply audio settings · '+error.message)
+  } finally {
+    audioReconfiguring=false
+    refreshSettings()
+  }
+})
 function transport(play,reset=false) {
+  if(play&&audioReconfiguring)return
   if(play)stopAudition()
   playing=play
   if(reset) {
@@ -262,6 +368,7 @@ function transport(play,reset=false) {
   $('#play').setAttribute('aria-label',play?'Pause':'Play')
   $('#record').setAttribute('aria-pressed',armed)
   showPosition()
+  if(ui.view==='settings')refreshSettings()
 }
 async function togglePlay() {
   if(playing) transport(false)
@@ -348,7 +455,7 @@ async function tap(r) {
   }
   main.querySelector('[data-row="'+r+'"] [data-act=tap]')?.animate([{background:instruments[t.type][1],color:'#121617'},{}],180)
 }
-$('#audio').onclick=activate
+$('#audio').onclick=()=>activate()
 $('#play').onclick=togglePlay
 $('#stop').onclick=()=>transport(false,true)
 $('#record').onclick=async()=>{
@@ -445,6 +552,7 @@ main.oncontextmenu=e=>{
   if(pad) {e.preventDefault(); selectStep(pad,false)}
 }
 main.onpointerdown=e=>{
+  if(ui.view==='settings')return
   if(e.button!==0||e.target.closest('[data-fx]'))return
   if(ui.view==='arranger'&&timeline.pointer(e))return
   if(e.target.closest('.plot'))return drawLane(e,p,ui,commit,notify)
@@ -508,6 +616,7 @@ function noteAction(action) {
 }
 
 main.onclick=e=>{
+  if(ui.view==='settings')return
   const el=e.target.closest('button')
   if(!el) return
   if(el.dataset.autoAct) {
@@ -767,6 +876,7 @@ function setSlider(el) {
   audio.send({project:p})
 }
 main.oninput=e=>{
+  if(ui.view==='settings')return
   const el=e.target
   if(el.type!=='range')return
   const t=p.tracks[rowIndex(el)]
@@ -796,6 +906,7 @@ main.ondblclick=e=>{
   setSlider(el); commit(false)
 }
 main.onchange=e=>{
+  if(ui.view==='settings')return
   const el=e.target, {prop,note,param,source}=el.dataset
   const val=Math.max(Number(el.min||0),Math.min(Number(el.max||Infinity),Math.round(Number(el.value))))
   const t=p.tracks[rowIndex(el)]
@@ -891,6 +1002,7 @@ main.onchange=e=>{
 }
 document.addEventListener('keydown',e=>{
   if(dialog.open||$('#mcp-pair').open||e.repeat)return
+  if(ui.view==='settings'&&e.target.closest('#audio-settings'))return
   if(e.target.matches('input:not([type=range]),select')) {
     if(e.key==='Enter'||e.key==='Escape')e.target.blur()
     return
@@ -916,7 +1028,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.key==='Delete' && $('.note-details [data-act=delete]'))$('.note-details [data-act=delete]').click()
   if(e.code==='Space'){e.preventDefault();togglePlay()}
-  if(/^[1-9]$/.test(e.key)) tap(Number(e.key)-1)
+  if(ui.view!=='settings'&&/^[1-9]$/.test(e.key)) tap(Number(e.key)-1)
 })
 
 function download(content,filename,type) {
@@ -961,6 +1073,8 @@ $('#wav').onclick=()=>{
   worker.postMessage(p)
 }
 render()
+// Refresh device statistics even if the AudioWorklet has gone idle.
+setInterval(()=>{if(ui.view==='settings'&&audio.context)showAudioDiagnostics()},1000)
 if(badSave)notify('Local project unavailable · Demo loaded')
 
 let auditionNotes=[], auditionTimer, auditionDelays=[]

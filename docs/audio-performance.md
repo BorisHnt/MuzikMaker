@@ -49,3 +49,15 @@ the actual latency and available underrun count; prefer 25 ms if stable.
 
 Reference: https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/AudioContext
 Reference: https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/playbackStats
+
+## Settings tab
+
+The Settings tab provides Performance (10 ms), Balanced (25 ms), Stability
+(40 ms) and Custom (integer 5–200 ms). Preferences persist separately from
+project files under the browser-local audio settings key. A URL latency
+override is honored temporarily and removed when applying an explicit choice.
+Pause playback and disarm recording to apply changes. If audio is active,
+changing the effective latency closes the existing context and creates a new
+one; currently sounding voices and effect tails are cleared, and playback can
+resume from the previous sequencer step. Unsupported browser metrics are marked
+unavailable. The diagnostic card also updates when the audio engine is idle.

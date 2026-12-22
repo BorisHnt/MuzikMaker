@@ -6,6 +6,7 @@ import { timelineView } from './arranger.js'
 import { laboratory, pads, modes } from './genome.js'
 import { keyboard, piano } from './piano.js'
 import { automationView } from './lanes.js'
+import { settingsView } from './settings.js'
 
 const seq = (n,fn) => Array.from({length:n},(_,i)=>fn(i)).join('')
 const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
@@ -161,4 +162,4 @@ function routing(p) {
     '<div class="route">All channels → Master → Vector LD-1 → Stereo out</div>'
 }
 
-export const views = {rack,sequencer,arranger,mixer,routing}
+export const views = {rack,sequencer,arranger,mixer,routing,settings:settingsView}

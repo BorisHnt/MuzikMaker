@@ -339,3 +339,32 @@ dialog section button{flex-shrink:0}
 
 /* Persistent MCP connection */
 #mcp-status{color:#a7afad;white-space:nowrap} #mcp-status[data-connected=true]{color:#79cfb7;border-color:#79cfb7} #mcp-pair section{display:grid;gap:12px;padding:16px} #mcp-pair label{display:grid;gap:7px} #mcp-pair input{width:100%;padding:8px;color:inherit;background:#141a1b;border:1px solid #536e64} #mcp-pair output{color:#79cfb7;max-width:380px;white-space:normal}
+
+/* Settings — part of the studio shell, not a rack instrument. */
+.settings-panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:12px}
+.settings-section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px}
+.settings-section-head>span{font-size:11px;color:var(--mint);white-space:nowrap}
+.settings-profiles{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.settings-legend{color:var(--quiet);font-size:11px;text-transform:uppercase;margin-bottom:8px;padding:0}
+.settings-profile{position:relative;display:flex;flex-direction:column;gap:9px;min-height:132px;padding:12px;background:#131a1b;border:1px solid var(--line);border-radius:5px;cursor:pointer}
+.settings-profile:has(input:checked){background:var(--lit);border-color:var(--mint)}
+.settings-profile:focus-within{outline:2px solid var(--mint);outline-offset:2px}
+.settings-profile input[type=radio]{position:absolute;top:11px;right:10px;width:13px;height:13px;margin:0}
+.settings-profile-name{font-weight:600;font-size:12px;padding-right:16px}
+.settings-profile strong{font:600 24px/1 Space,sans-serif;color:var(--paper);white-space:nowrap;font-variant-numeric:tabular-nums}
+.settings-profile strong span{font:11px Plex,monospace;color:var(--quiet)}
+.settings-profile:has(input:checked) strong{color:var(--mint)}
+.settings-profile small{margin-top:auto;line-height:1.35}
+.settings-custom{display:flex;align-items:center;justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--line);gap:10px}
+.settings-custom label{font-weight:600}
+.settings-custom label small{font-weight:400;margin-top:3px}
+.settings-number{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:#131a1b;padding:6px 11px;border-radius:4px;color:var(--quiet)}
+.settings-number input{width:62px;font:20px/1.2 Plex,monospace;text-align:right;color:var(--mint)}
+.settings-number:has(input:disabled){opacity:.42}
+.settings-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px}
+.settings-actions small{max-width:520px}
+.settings-apply{background:var(--lit);color:var(--mint);border-color:#50786d;min-width:110px;min-height:34px}
+.settings-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.settings-metric{background:#131a1b;border:1px solid var(--line);border-radius:4px;padding:12px;min-height:67px}
+.settings-metric output{display:block;color:var(--paper);font:600 18px/1.5 Plex,monospace;font-variant-numeric:tabular-nums}
+.settings-note{margin-top:12px}

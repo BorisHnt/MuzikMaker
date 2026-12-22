@@ -1,30 +1,75 @@
 // Request a little more native audio buffering, without adding a delay to the graph.
 // Browsers can ignore latencyHint; report the actual values separately.
+import { readAudioSettings, latencyMs, validLatencyMs } from './settings.js'
+
 export const DEFAULT_LATENCY_MS=25
 const PROJECT_UPDATE_MS=1000/30
 export function requestedLatency(search='') {
-  const ms=Number(new URLSearchParams(search).get('audioLatency'))
-  return [10,25,40].includes(ms)?ms/1000:DEFAULT_LATENCY_MS/1000
+  return latencyMs(readAudioSettings(search))/1000
 }
 
 export class Audio {
+  constructor(latency) {
+    this.preferredMs=validLatencyMs(latency)?latency:latencyMs(readAudioSettings(globalThis.location?.search))
+  }
+
   async start(project, meter, error) {
+    if(this.closing)throw Error('Audio is restarting')
+    if(this.starting)return this.starting
     if(this.node && this.context.state==='running')return
-    if(!this.context) {
-      this.latencyHint=requestedLatency(globalThis.location?.search)
-      this.context = new AudioContext({latencyHint:this.latencyHint})
-      this.ready = this.context.audioWorklet.addModule(new URL('./processor.js',import.meta.url)).then(()=>{
-        this.node = new AudioWorkletNode(this.context,'muzikmaker',{
-          numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2]
+    this.starting=this.open(project,meter,error)
+    try {await this.starting}finally{this.starting=null}
+  }
+
+  async open(project, meter, error) {
+    try {
+      if(!this.context) {
+        this.latencyHint=this.preferredMs/1000
+        this.context = new AudioContext({latencyHint:this.latencyHint})
+        this.ready = this.context.audioWorklet.addModule(new URL('./processor.js',import.meta.url)).then(()=>{
+          this.node = new AudioWorkletNode(this.context,'muzikmaker',{
+            numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2]
+          })
+          this.node.onprocessorerror = () => error('Audio engine stopped. Reload to restart.')
+          this.node.port.onmessage = ({data}) => meter(data)
+          this.node.connect(this.context.destination)
         })
-        this.node.onprocessorerror = () => error('Audio engine stopped. Reload to restart.')
-        this.node.port.onmessage = ({data}) => meter(data)
-        this.node.connect(this.context.destination)
-      })
+      }
+      await Promise.all([this.context.resume(),this.ready])
+      this.flushProject()
+      this.node.port.postMessage({project})
+    } catch(error) {
+      // A failed activation must be retryable without a page reload.
+      await this.dispose().catch(()=>{})
+      throw error
     }
-    await Promise.all([this.context.resume(),this.ready])
-    this.flushProject()
-    this.node.port.postMessage({project})
+  }
+
+  async dispose() {
+    if(this.projectTimer!==undefined)clearTimeout(this.projectTimer)
+    this.projectTimer=undefined
+    this.pendingProject=undefined
+    const node=this.node, context=this.context
+    this.node=this.context=this.ready=null
+    if(node) {
+      node.port.onmessage=null
+      node.onprocessorerror=null
+      node.disconnect()
+      node.port.close()
+    }
+    if(context&&context.state!=='closed')await context.close()
+  }
+
+  async setLatency(ms) {
+    if(!validLatencyMs(ms))throw RangeError('Latency must be 5–200 ms')
+    if(this.closing||this.starting)throw Error('Wait for audio activation to finish')
+    if(ms===this.preferredMs)return false
+    this.closing=true
+    try {
+      await this.dispose()
+      this.preferredMs=ms
+      return true
+    } finally {this.closing=false}
   }
 
   // Coalesce consecutive full project previews, e.g. a rapidly dragged knob.
