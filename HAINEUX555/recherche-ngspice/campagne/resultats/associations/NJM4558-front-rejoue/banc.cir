@@ -1,0 +1,23 @@
+NJM4558-front-rejoue
+.include "../../../modeles-locaux/NJM4558.lib"
+VP vp 0 15
+VN vn 0 -15
+Xamp inp inv vp vn amp NJM4558_SUB
+RF amp inv 19k
+RG inv 0 1k
+Rload amp 0 10k
+Vreplay out 0 PULSE(0 9 2m 2u 2u 0.0011884772722855054 0.0022779554722855075)
+Escale pre 0 out 0 0.01
+Cin pre inp 1u
+Rin inp 0 100k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u 130m 0 1u
+wrdata trace.dat v(out) v(inp) v(amp)
+quit
+.endc
+.end

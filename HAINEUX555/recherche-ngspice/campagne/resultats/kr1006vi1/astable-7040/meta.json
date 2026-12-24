@@ -1,0 +1,22 @@
+{
+  "freq_hz": 7019.00704192152,
+  "duty_pct": 52.26086128104088,
+  "period_std_s": 3.585905537045015e-09,
+  "out_min_v": 0.099989435088742,
+  "out_max_v": 8.5015697987011,
+  "cap_min_v": 2.9991214613543,
+  "cap_max_v": 6.0008480279878,
+  "first_rising_s": 3.258570270737704e-08,
+  "target_hz": 7040,
+  "vcc_v": 9,
+  "temp_c": 27,
+  "scope": "behavioral reconstruction; output stage current not charged to supply",
+  "partial_supply_current": true,
+  "capacitance_f": 2.0762742943621678e-09,
+  "tmax_s": 3.551136363636364e-08,
+  "audio_rates_hz": [
+    48000,
+    96000
+  ],
+  "audio_v_per_fs": 6
+}

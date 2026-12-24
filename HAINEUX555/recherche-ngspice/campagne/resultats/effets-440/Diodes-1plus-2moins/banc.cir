@@ -1,0 +1,19 @@
+Diodes-1plus-2moins
+VIN inp 0 SIN(0 1 440)
+RS inp out 4.7k
+RL out 0 100k
+DP out 0 Dclip
+DN0 0 m1 Dclip
+DN1 m1 out Dclip
+.model Dclip D(Is=3n N=1.7 Rs=.6 Cjo=3p)
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .251 0 2u
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

@@ -1,0 +1,26 @@
+HAINEUX555 bipolar 555 functional baseline, 9 V
+VDD vdd 0 9
+RA vdd dis 4.7k
+RB dis cap 47k
+CT cap 0 5.3152621935671495E-07 ic=0
+* Normalized discharge control toggles at VCC/3 and 2*VCC/3.
+BCTRL ctrl 0 V=6*V(cap)/V(vdd)-3
+Sdis dis 0 ctrl 0 S555
+Slo out 0 ctrl 0 S555
+Shi vdd out 0 ctrl S555
+.model S555 SW(Ron=10 Roff=1e10 Vt=0 Vh=1)
+RL out 0 100k
+CL out 0 15p
+.tran 9.090909090909091E-06 0.58181818181818179 0 9.090909090909091E-06 uic
+.meas tran period TRIG v(out) VAL=4.5 RISE=5 TARG v(out) VAL=4.5 RISE=6
+.meas tran high TRIG v(out) VAL=4.5 TD=0.18545454545454546 RISE=1 TARG v(out) VAL=4.5 TD=0.18545454545454546 FALL=1
+.meas tran vlo MIN v(out) FROM=0.29090909090909089 TO=0.58181818181818179
+.meas tran vhi MAX v(out) FROM=0.29090909090909089 TO=0.58181818181818179
+.meas tran clo MIN v(cap) FROM=0.29090909090909089 TO=0.58181818181818179
+.meas tran chi MAX v(cap) FROM=0.29090909090909089 TO=0.58181818181818179
+.meas tran isource AVG i(VDD) FROM=0.29090909090909089 TO=0.58181818181818179
+.meas tran freq PARAM='1/period'
+.meas tran duty PARAM='100*high/period'
+.end
+
+

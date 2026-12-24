@@ -1,0 +1,33 @@
+LM741
+VDD vdd 0 9
+RA vdd dis 4700
+RB dis cap 47000
+CT cap 0 3.3220388709794684e-08 ic=0
+RL out 0 100k
+CL out 0 15p
+BCTRL ctrl 0 V=6*V(cap)/max(V(vdd),0.1)-3
+Sdis dis 0 ctrl 0 S555
+Slo out 0 ctrl 0 S555
+Shi vdd out 0 ctrl S555
+.model S555 SW(Ron=10 Roff=1e10 Vt=0 Vh=1)
+.include "../../../modeles-locaux/lm741/lm741.lib"
+VP vp 0 15
+VN vn 0 -15
+Xamp inp inv vp vn amp LM741
+RF amp inv 19k
+RG inv 0 1k
+Rload amp 0 10k
+Escale pre 0 out 0 0.01
+Cin pre inp 1u
+Rin inp 0 100k
+
+.options method=gear
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u 130m 0 1u uic
+wrdata trace.dat v(out) v(inp) v(amp)
+quit
+.endc
+.end

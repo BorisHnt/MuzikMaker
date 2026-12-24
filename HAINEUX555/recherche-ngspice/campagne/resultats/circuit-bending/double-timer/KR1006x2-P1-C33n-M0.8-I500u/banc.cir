@@ -1,0 +1,58 @@
+KR1006x2-P1-C33n-M0.8-I500u
+* Two behavioral KR1006VI1 timers, TI/National LM13700.
+.include "../../../../extension-sources/ota/LM13700.MOD"
+VDD vdd 0 9
+VP vp 0 12
+VN vn 0 -12
+RA vdd da 4.7k
+RB da ca 47k
+CA ca 0 3.322038871e-08 ic=0
+CCVA cva 0 10n
+XA 0 ca oa vdd cva ca da vdd KR1006VI1
+BTR tr 0 V=9-V(oa)
+RC vdd cb 56k
+CB cb 0 33n ic=0
+VM m 0 SIN(0 0.8 37)
+BT th 0 V=max(0,min(9,V(cb)+V(m)))
+CCVB cvb 0 10n
+XB 0 tr ob vdd cvb th cb vdd KR1006VI1 PRIOR=1
+IB vp bias 500u
+RDB diode 0 1G
+CC ob hp 100n
+RHP hp 0 100k
+EIP inp 0 hp 0 0.02
+EIN inm 0 hp 0 -0.02
+RIP inp ip 1k
+RIM inm im 1k
+XOTA bias diode ip im out vn bufi bufo vp LM13700/NS
+RBUF bufi 0 10k
+RBUFO bufo 0 10k
+RL out 0 10k
+* KR1006VI1 datasheet behavioral reconstruction. Parameters are provisional.
+* Pin order: GND TRIG OUT RESET CONT THRES DISCH VCC.
+.subckt KR1006VI1 g tr out rst cv th dis vcc params: PRIOR=1
+Rdiv1 vcc cv 5k
+Rdiv2 cv div 5k
+Rdiv3 div g 5k
+* PRIOR=1: THRES dominates TRIG. PRIOR=0: comparison latch.
+Bmem target g V={V(rst,g)<0.7 ? 0 : (PRIOR>0.5 ? (V(th,g)>V(cv,g) ? 0 : (V(tr,g)<V(div,g) ? 1 : (V(q,g)>0.5 ? 1 : 0))) : (V(tr,g)<V(div,g) ? 1 : (V(th,g)>V(cv,g) ? 0 : (V(q,g)>0.5 ? 1 : 0))))}
+Rmem target q 1k
+Cmem q g 47p ic=0
+Bdis z g V={1-V(q,g)}
+Sdis dis g z g DISKR
+.model DISKR SW(Ron=10 Roff=1e10 Vt=0.5 Vh=0.03)
+Bout drive g V={0.1+V(q,g)*(max(V(vcc,g)-0.5,0.1)-0.1)}
+Rout drive out 10
+.ends KR1006VI1
+
+.options method=gear reltol=3e-4
+.ic V(ca)=0 V(cb)=0
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .401 0 1u
+wrdata trace.dat v(oa) v(ob) v(out) v(cb) v(th)
+quit
+.endc
+.end

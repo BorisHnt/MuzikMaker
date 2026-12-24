@@ -1,0 +1,32 @@
+555-TL072-LM386-Drive0.015
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/TL072.301"
+.include "../../../.././modeles-locaux/LM386.sub"
+VDD pwr 0 9
+Vsrc src 0 PULSE(-0.15 0.15 2m 2u 2u 1.18m 2.279m)
+XPRE src invPRE vp vn mid TL072
+RFPRE mid invPRE 9000
+RGPRE invPRE 0 1k
+RLPRE mid 0 10k
+
+Eatten drv 0 mid 0 0.015
+Ccouple drv inp 1u
+Rin inp 0 100k
+Xamp g1 0 inp 0 pin pwr byp g8 LM386
+Rref1 g1 0 1G
+Rref8 g8 0 1G
+CB byp 0 10u
+CO pin out 250u
+RL out 0 8
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u 0.401 0 1u
+wrdata trace.dat v(src) v(mid) v(out)
+quit
+.endc
+.end

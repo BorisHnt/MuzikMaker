@@ -1,0 +1,23 @@
+55Hz-LM386-clair
+VIN inp 0 PULSE(-0.04180862333438008 0.03819137666561992 0 2.5e-07 2.5e-07 0.00952356839807509 0.018223644097352443)
+.include "../../../.././modeles-locaux/LM386.sub"
+VP vp 0 9
+Cin inp inamp 1u
+Rin inamp 0 100k
+Xamp g1 0 inamp 0 pin vp byp g8 LM386
+Rref1 g1 0 1G
+Rref8 g8 0 1G
+Cbyp byp 0 10u
+Cout pin out 250u
+Rload out 0 8
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1e-05 0.2545454545 0 1e-05
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

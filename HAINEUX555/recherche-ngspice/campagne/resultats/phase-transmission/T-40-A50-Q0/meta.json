@@ -1,0 +1,17 @@
+{
+  "cas": "T-40-A50-Q0",
+  "temp_c": -40,
+  "aging": 50,
+  "quality": 0,
+  "seed": 555,
+  "fronts": 0,
+  "hz": null,
+  "dispersion_periode_us": null,
+  "duty_pct": null,
+  "rms_ac": 0.13572508625066634,
+  "dc": 5.375574115543771,
+  "vpp": 0.3838884942365999,
+  "rail_min": 8.6613625123842,
+  "cont_min": 5.7742149831091,
+  "cont_max": 6.0362763774381
+}

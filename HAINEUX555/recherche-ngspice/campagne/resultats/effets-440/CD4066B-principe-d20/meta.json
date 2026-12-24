@@ -1,0 +1,9 @@
+{
+  "rms_ac_v": 0.3129355389245215,
+  "peak_ac_v": 0.987793749804884,
+  "mean_v": 0.00014103841923010632,
+  "dominant_hz": "437.50; 575.00; 300.00; 712.50; 168.75; 850.00",
+  "gain_ecoute_appariee_db": 10.104150392857065,
+  "modele": "interrupteur Ron fixe",
+  "entree_hz": 440
+}

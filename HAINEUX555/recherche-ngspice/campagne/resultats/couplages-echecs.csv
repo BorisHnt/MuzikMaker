@@ -1,0 +1,10 @@
+experiment,error
+oscillators,"couplages/555/555x2-A-vers-B-faible: Error on line 19 or its substitute:
+  rab kab vb 47k
+device already exists, bail out
+    Simulation interrupted due to error!
+
+Error: incomplete or empty netlist
+       or no "".plot"", "".print"", or "".fourier"" lines in batch mode;
+no simulations run!
+"

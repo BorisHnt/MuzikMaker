@@ -1,0 +1,9 @@
+{
+  "rms_ac_v": 0.10000484789280133,
+  "peak_ac_v": 0.2002291132950044,
+  "mean_v": 0.00025901646629775024,
+  "dominant_hz": "562.50; 312.50",
+  "gain_ecoute_appariee_db": 19.999678593338253,
+  "modele": "equation publique",
+  "entree_hz": 440
+}

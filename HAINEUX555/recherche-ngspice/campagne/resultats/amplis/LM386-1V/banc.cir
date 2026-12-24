@@ -1,0 +1,21 @@
+LM386-1V
+Vin inp 0 sin(0 1.0 1000)
+.include "../../../modeles-locaux/LM386.sub"
+VP vp 0 9
+Xamp g1 0 inp 0 pin6out vp byp g8 LM386
+Cout pin6out amp 250u
+Rload amp 0 8
+Rref1 g1 0 1G
+Rref8 g8 0 1G
+Cbyp byp 0 10u
+
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 0.5u 120m 0 0.5u
+wrdata trace.dat v(inp) v(amp)
+quit
+.endc
+.end

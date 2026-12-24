@@ -1,0 +1,9 @@
+{
+  "rms_ac_v": 4.14632954665873,
+  "peak_ac_v": 4.963965210557639,
+  "mean_v": 0.035715726813651656,
+  "dominant_hz": "437.50; 1318.75; 2200.00; 3081.25; 881.25; 1762.50",
+  "gain_ecoute_appariee_db": -12.353135641256577,
+  "modele": "National Semiconductor",
+  "entree_hz": 440
+}

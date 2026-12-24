@@ -1,0 +1,17 @@
+{
+  "cas": "absorption",
+  "temp_c": 25,
+  "aging": null,
+  "quality": null,
+  "seed": 555,
+  "fronts": 33,
+  "hz": 435.24553992898973,
+  "dispersion_periode_us": 0.2568872597608601,
+  "duty_pct": 52.084198045422035,
+  "rms_ac": 3.97182110787289,
+  "dc": 4.186356588909953,
+  "vpp": 7.963888179450802,
+  "rail_min": 9.0,
+  "cont_min": 5.9999926974278,
+  "cont_max": 6.0000673668112
+}

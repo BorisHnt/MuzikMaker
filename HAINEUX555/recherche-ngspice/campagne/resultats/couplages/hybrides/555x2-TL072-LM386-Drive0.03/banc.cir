@@ -1,0 +1,53 @@
+555x2-TL072-LM386-Drive0.03
+.include "../../../.././modeles-locaux/ne555-tiers.lib"
+VDD vdd 0 PWL(0 0 10u 9)
+VPOWER pwr 0 9
+RAa vdd da 4.7k
+RBa da ca 47k
+CTa ca 0 3.322038871e-08
+CVa va 0 10n
+ROa oa 0 100k
+COa oa 0 15p
+Xa 0 ca oa vdd va ca da vdd NE555
+RAb vdd db 4.7k
+RBb db cb 47k
+CTb cb 0 3.2627167483e-08
+CVb vb 0 10n
+ROb ob 0 100k
+COb ob 0 15p
+Xb 0 cb ob vdd vb cb db vdd NE555
+CCPLab oa kab 100n
+RCPLab kab vb 10k
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/TL072.301"
+.include "../../../.././modeles-locaux/LM386.sub"
+Bdry dry 0 V=0.5*(V(oa)+V(ob))
+C1 dry ac 100n
+R1 ac 0 100k
+Epre src 0 ac 0 0.035
+XPRE src invPRE vp vn mid TL072
+RFPRE mid invPRE 9000
+RGPRE invPRE 0 1k
+RLPRE mid 0 10k
+
+Eatten drv 0 mid 0 0.03
+Ccouple drv inp 1u
+Rin inp 0 100k
+Xamp g1 0 inp 0 pin pwr byp g8 LM386
+Rref1 g1 0 1G
+Rref8 g8 0 1G
+CB byp 0 10u
+CO pin out 250u
+RL out 0 8
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u 0.401 0 1u
+wrdata trace.dat v(oa) v(ob) v(src) v(mid) v(out)
+quit
+.endc
+.end

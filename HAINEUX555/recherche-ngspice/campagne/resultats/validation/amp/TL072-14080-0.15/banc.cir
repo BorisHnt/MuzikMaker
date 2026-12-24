@@ -1,0 +1,20 @@
+TL072-14080-0.15
+VIN inp 0 SIN(0 0.15 14080)
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/TL072.301"
+XA inp invA vp vn out TL072
+RFA out invA 19000
+RGA invA 0 1k
+RLA out 0 10k
+
+.options method=gear reltol=1e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 7.102272727272727e-07 0.035 0 7.102272727272727e-07
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

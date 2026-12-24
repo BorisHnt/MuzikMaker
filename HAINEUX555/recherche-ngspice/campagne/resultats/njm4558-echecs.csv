@@ -1,0 +1,6 @@
+case,error
+njm4558-ampli.csv,"associations/NJM4558: doAnalyses: TRAN:  Timestep too small; time = 0.0462549, timestep = 1.25e-18: trouble with node ""v.xamp.ve#branch""
+
+
+tran simulation(s) aborted
+"

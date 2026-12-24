@@ -1,0 +1,17 @@
+{
+  "cas": "T125-A100-Q50",
+  "temp_c": 125,
+  "aging": 100,
+  "quality": 50,
+  "seed": 555,
+  "fronts": 0,
+  "hz": null,
+  "dispersion_periode_us": null,
+  "duty_pct": null,
+  "rms_ac": 0.0669928040214865,
+  "dc": 6.377299446856032,
+  "vpp": 0.18945688043649955,
+  "rail_min": 8.8318507761817,
+  "cont_min": 5.887883401142,
+  "cont_max": 6.0175928513373
+}

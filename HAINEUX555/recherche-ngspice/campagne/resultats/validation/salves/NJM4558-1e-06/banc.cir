@@ -1,0 +1,23 @@
+NJM4558-1e-06
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/NJM4558.lib"
+XA inp invA vp vn out NJM4558_SUB
+RFA out invA 19000
+RGA invA 0 1k
+RLA out 0 10k
+Venv env 0 PWL(0 .012 20m .012 20.05m 1.2 35m 1.2 35.05m .012)
+V1 a 0 SIN(0 1 440)
+V2 b 0 SIN(0 1 7043)
+Bin inp 0 V=V(env)*(.6*V(a)+.4*V(b))
+
+.options method=gear reltol=1e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1e-06 .060 0 1e-06
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

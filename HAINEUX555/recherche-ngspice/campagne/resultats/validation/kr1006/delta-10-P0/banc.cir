@@ -1,0 +1,34 @@
+delta-10-P0
+VDD vdd 0 9
+VT tr 0 PWL(0 9 20u 9 20.1u 0 40u 0 40.1u 9)
+VH th 0 PWL(0 0 40u 0 40.1u 9 55u 9 55.1u 0)
+VR rst 0 PWL(0 0 2u 0 2.1u 9)
+Xkr 0 tr out rst cv th dis vdd KR1006VI1 PRIOR=0
+RL out 0 100k
+* KR1006VI1 datasheet behavioral reconstruction. Parameters are provisional.
+* Pin order: GND TRIG OUT RESET CONT THRES DISCH VCC.
+.subckt KR1006VI1 g tr out rst cv th dis vcc params: PRIOR=1
+Rdiv1 vcc cv 5k
+Rdiv2 cv div 5k
+Rdiv3 div g 5k
+* PRIOR=1: THRES dominates TRIG. PRIOR=0: comparison latch.
+Bmem target g V={V(rst,g)<0.7 ? 0 : (PRIOR>0.5 ? (V(th,g)>V(cv,g) ? 0 : (V(tr,g)<V(div,g) ? 1 : (V(q,g)>0.5 ? 1 : 0))) : (V(tr,g)<V(div,g) ? 1 : (V(th,g)>V(cv,g) ? 0 : (V(q,g)>0.5 ? 1 : 0))))}
+Rmem target q 1k
+Cmem q g 47p ic=0
+Bdis z g V={1-V(q,g)}
+Sdis dis g z g DISKR
+.model DISKR SW(Ron=10 Roff=1e10 Vt=0.5 Vh=0.03)
+Bout drive g V={0.1+V(q,g)*(max(V(vcc,g)-0.5,0.1)-0.1)}
+Rout drive out 10
+.ends KR1006VI1
+
+.options method=gear
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 10n 70u 0 10n
+wrdata trace.dat v(tr) v(th) v(out)
+quit
+.endc
+.end

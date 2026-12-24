@@ -1,0 +1,36 @@
+{
+  "model": "bjt-tiers",
+  "target_hz": 220,
+  "vcc_v": 9,
+  "temp_c": 25,
+  "ra_ohm": 4700,
+  "rb_ohm": 47000,
+  "capacitance_f": 6.644077741958937e-08,
+  "tmax_s": 1.1363636363636364e-06,
+  "freq_hz": 218.39819369155833,
+  "duty_pct": 52.08789408092218,
+  "period_std_s": 8.498671842574677e-08,
+  "out_min_v": 0.018450164518202,
+  "out_max_v": 7.9821896727178,
+  "cap_min_v": 2.9952697363679,
+  "cap_max_v": 6.001193673211,
+  "supply_mean_a": 0.004520822292130288,
+  "first_rising_s": 2.7651629955541835e-06,
+  "audio": {
+    "rates_hz": [
+      48000,
+      96000
+    ],
+    "volts_per_fs": 6,
+    "channels": [
+      "out",
+      "cap"
+    ],
+    "repeat": "steady cycle; DC removed"
+  },
+  "spectrum": {
+    "grid_hz": 768000,
+    "window": "Hann",
+    "start_s": 0.045454545454545456
+  }
+}

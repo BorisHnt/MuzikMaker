@@ -1,0 +1,20 @@
+1760Hz-LM741-clair
+VIN inp 0 PULSE(-0.041808623284315595 0.03819137671568441 0 2.5e-07 2.5e-07 0.0002973693113304812 0.0005694888526829485)
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/lm741/lm741.lib"
+XA inp invA vp vn out LM741
+RFA out invA 19000
+RGA invA 0 1k
+RLA out 0 10k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 5.918560606e-06 0.13 0 5.918560606e-06
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

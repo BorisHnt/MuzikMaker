@@ -1,0 +1,25 @@
+bias0.55-in0.4-load2000
+* Generic complementary emitter followers. Stress test, not a device signature.
+VP vp 0 9
+VN vn 0 -9
+VIN in 0 SIN(0 0.4 440 5m)
+BN bn 0 V=V(in)+0.55
+BP bp 0 V=V(in)-0.55
+QN1 vp bn en QN
+QP1 vn bp ep QP
+REN en out .33
+REP ep out .33
+RL out 0 2000
+.model QN NPN(IS=1e-14 BF=100 VAF=70 CJE=20p CJC=10p TF=500p)
+.model QP PNP(IS=1e-14 BF=100 VAF=70 CJE=20p CJC=10p TF=500p)
+
+.options method=gear reltol=1e-5
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .051 0 1u
+wrdata trace.dat v(in) v(out) i(VP) i(VN)
+quit
+.endc
+.end

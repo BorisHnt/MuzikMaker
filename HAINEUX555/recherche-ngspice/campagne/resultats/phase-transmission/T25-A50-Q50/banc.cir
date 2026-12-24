@@ -1,0 +1,27 @@
+T25-A50-Q50
+.include "../../.././modeles-locaux/ne555-tiers.lib"
+VFEED feed 0 SIN(9 0.1 50)
+RS feed vdd 12.5
+CD vdd 0 51.0u
+RAa vdd da 4647.527712715403
+RBa da ca 44285.0214057495
+CTa cstore 0 2.7065221169776722e-08
+RESR ca cstore 10000.1
+RLEAK ca 0 1996007.9840319362
+CVa va 0 10n
+ROa oa 0 100k
+COa oa 0 15p
+Xa 0 ca oa vdd va ca da vdd NE555
+
+
+.options method=gear reltol=3e-4
+.temp 25
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .101 0 2u
+wrdata trace.dat v(oa) v(ca) v(va) v(vdd) i(VFEED)
+quit
+.endc
+.end

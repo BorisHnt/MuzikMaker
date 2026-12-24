@@ -1,0 +1,11 @@
+{
+  "rms_ac_v": 0.3347309791009043,
+  "peak_ac_v": 1.2167821358901056,
+  "mean_v": 0.00011532180571047305,
+  "dominant_hz": "381.25; 437.50; 318.75; 456.25; 250.00; 275.00",
+  "gain_ecoute_appariee_db": 9.506115537341508,
+  "modele": "retard DSP, pas de convertisseur PT2399",
+  "entree_hz": 440,
+  "excursion_ms": 36.0,
+  "feedback": 0.75
+}

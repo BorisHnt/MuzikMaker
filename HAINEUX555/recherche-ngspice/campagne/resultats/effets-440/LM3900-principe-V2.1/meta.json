@@ -1,0 +1,9 @@
+{
+  "rms_ac_v": 1.3467315350085687,
+  "peak_ac_v": 1.9088904624943135,
+  "mean_v": 2.3282152850997084,
+  "dominant_hz": "437.50",
+  "gain_ecoute_appariee_db": -2.5855212085997934,
+  "modele": "Norton comportemental",
+  "entree_hz": 440
+}

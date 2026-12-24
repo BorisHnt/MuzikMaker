@@ -1,0 +1,9 @@
+{
+  "rms_ac_v": 1.8411199263343632,
+  "peak_ac_v": 2.270630204792671,
+  "mean_v": 2.272693391749647,
+  "dominant_hz": "437.50; 1318.75; 2200.00; 881.25; 3081.25; 1762.50",
+  "gain_ecoute_appariee_db": -5.301483454162418,
+  "modele": "paire MOS generique",
+  "entree_hz": 440
+}

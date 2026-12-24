@@ -1,0 +1,27 @@
+LM13700-I500-D0
+.include "../../../extension-sources/ota/LM13700.MOD"
+VP vp 0 12
+VN vn 0 -12
+IB vp bias 0.0005
+ID vp diode 0
+RD diode 0 1G
+VIN src 0 SIN(0 0.12 440)
+EIP vp_in 0 src 0 0.5
+EIN vn_in 0 src 0 -0.5
+RP vp_in ip 1k
+RN vn_in im 1k
+XOTA bias diode ip im out vn buf_in buf_out vp LM13700/NS
+RBUF buf_in 0 10k
+RBUFO buf_out 0 10k
+RL out 0 10k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .251 0 2u
+wrdata trace.dat v(src) v(out)
+quit
+.endc
+.end

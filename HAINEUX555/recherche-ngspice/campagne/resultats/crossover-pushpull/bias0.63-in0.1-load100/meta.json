@@ -1,0 +1,9 @@
+{
+  "cas": "bias0.63-in0.1-load100",
+  "bias_v": 0.63,
+  "entree_vcrete": 0.1,
+  "charge_ohm": 100,
+  "fondamentale_vcrete": 0.07803451226246585,
+  "thd_pct": 0.5726482811523742,
+  "courant_repos_positif_ma": 0.42164145569715
+}

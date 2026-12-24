@@ -1,0 +1,16 @@
+AD633-offset3
+VX inp 0 SIN(0 1 440)
+VY y 0 SIN(3 2 125)
+Bprod out 0 V=V(inp)*V(y)/10
+Rout out 0 10k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .251 0 2u
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

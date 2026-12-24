@@ -1,0 +1,21 @@
+NJM4558-bruit
+Vin inp 0 dc 0 ac 1
+.include "../../../modeles-locaux/NJM4558.lib"
+VP vp 0 15
+VN vn 0 -15
+Xamp inp inv vp vn amp NJM4558_SUB
+RF amp inv 19k
+RG inv 0 1k
+Rload amp 0 10k
+
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+noise v(amp) Vin dec 100 20 20000
+setplot noise1
+wrdata trace.dat onoise_spectrum inoise_spectrum
+quit
+.endc
+.end

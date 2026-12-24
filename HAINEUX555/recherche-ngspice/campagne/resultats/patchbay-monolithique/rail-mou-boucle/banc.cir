@@ -1,0 +1,84 @@
+rail-mou-boucle
+* Complete three-timer and two-amplifier behavioral circuit.
+Vfeed feed 0 PWL(0 0 10u 9)
+Rrail feed vdd 22
+Crail vdd 0 22u
+Ravdd vdd avdd 0.1
+Rbvdd vdd bvdd 0.1
+Rcvdd vdd cvdd 0.1
+BMID mid 0 V=V(vdd)/2
+Bmix mix 0 V=.50*V(oa)+.35*V(ob)+.15*V(oc)
+Cmix mix ap 100n
+Rbias ap mid 100k
+Rfb s1 am 22k
+Rg am mid 10k
+Blim1 cmd1 mid V={.38*V(vdd)*tanh(45*V(ap,am)/max(.38*V(vdd),0.05))}
+Rlag1 cmd1 s1 100
+Clag1 s1 mid 22n
+Cstage s1 stage2 100n
+Rstage stage2 mid 100k
+* The output stage is a push-pull dead zone, with adjustable bias.
+.param DEAD=.05
+Blim2 cmd2 mid V={.38*V(vdd)*tanh(3*(max(V(stage2,mid)-DEAD,0)+min(V(stage2,mid)+DEAD,0))/max(.38*V(vdd),.05))}
+Rlag2 cmd2 out 22
+Clag2 out mid 22n
+Rload out mid 1000
+* Explicit proxy for load reflected in power rail. Not an amplifier fitting.
+Brail vdd 0 I={.006+.025*abs(V(out,mid))}
+Eaudio audio 0 out mid 1
+RAa avdd da 4.7k
+RBa da ca 47k
+CTa ca 0 3.322038870979e-08 ic=0
+CVa va 0 10n
+RTRa ca ta 1k
+RTHa ca ha 1k
+RRa avdd ra 10k
+Xa 0 ta oa ra va ha da avdd KR1006VI1
+RAb bvdd db 4.7k
+RBb db cb 47k
+CTb cb 0 3.262716748283e-08 ic=0
+CVb vb 0 10n
+RTRb cb tb 1k
+RTHb cb hb 1k
+RRb bvdd rb 10k
+Xb 0 tb ob rb vb hb db bvdd KR1006VI1
+RAc cvdd dc 4.7k
+RBc dc cc 47k
+CTc cc 0 2.657631096784e-07 ic=0
+CVc vc 0 10n
+RTRc cc tc 1k
+RTHc cc hc 1k
+RRc cvdd rc 10k
+Xc 0 tc oc rc vc hc dc cvdd KR1006VI1
+* KR1006VI1 datasheet behavioral reconstruction. Parameters are provisional.
+* Pin order: GND TRIG OUT RESET CONT THRES DISCH VCC.
+.subckt KR1006VI1 g tr out rst cv th dis vcc params: PRIOR=1
+Rdiv1 vcc cv 5k
+Rdiv2 cv div 5k
+Rdiv3 div g 5k
+* PRIOR=1: THRES dominates TRIG. PRIOR=0: comparison latch.
+Bmem target g V={V(rst,g)<0.7 ? 0 : (PRIOR>0.5 ? (V(th,g)>V(cv,g) ? 0 : (V(tr,g)<V(div,g) ? 1 : (V(q,g)>0.5 ? 1 : 0))) : (V(tr,g)<V(div,g) ? 1 : (V(th,g)>V(cv,g) ? 0 : (V(q,g)>0.5 ? 1 : 0))))}
+Rmem target q 1k
+Cmem q g 47p ic=0
+Bdis z g V={1-V(q,g)}
+Sdis dis g z g DISKR
+.model DISKR SW(Ron=10 Roff=1e10 Vt=0.5 Vh=0.03)
+Bout drive g V={0.1+V(q,g)*(max(V(vcc,g)-0.5,0.1)-0.1)}
+Rout drive out 10
+.ends KR1006VI1
+
+C1p oa p1 100n
+R1p p1 vb 10k
+C2p out p2 100n
+R2p p2 va 6.8k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .181 0 2u
+wrdata trace.dat v(oa) v(ob) v(oc) v(s1) v(audio) v(vdd) i(Vfeed)
+quit
+.endc
+.end

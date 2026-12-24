@@ -1,0 +1,22 @@
+Commutateur-37Hz-D50-Mix1
+* Bilateral switch envelope inspired by CD4066B, fixed RON.
+Vref ref 0 2.5
+VI in ref SIN(0 1 440)
+Vgate ctl 0 PULSE(0 5 0 0.2u 0.2u 0.013513513513513514 0.02702702702702703)
+Sgate in wet ctl 0 SW1
+.model SW1 SW(Ron=125 Roff=1G Vt=2.5 Vh=0.08)
+RW wet ref 10k
+CW wet ref 22p
+Bmix out 0 V=0*V(in,ref)+1*V(wet,ref)
+
+.options method=gear reltol=3e-4
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .401 0 1u
+wrdata trace.dat v(in,ref) v(out) v(ctl)
+quit
+.endc
+.end

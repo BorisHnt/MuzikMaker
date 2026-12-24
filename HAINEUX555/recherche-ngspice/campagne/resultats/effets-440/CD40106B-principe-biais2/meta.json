@@ -1,0 +1,9 @@
+{
+  "rms_ac_v": 2.3044274642867393,
+  "peak_ac_v": 3.466584668505626,
+  "mean_v": 3.4663927009663578,
+  "dominant_hz": "437.50; 881.25; 2200.00; 1762.50; 3518.75; 1318.75",
+  "gain_ecoute_appariee_db": -7.211215691587882,
+  "modele": "Schmitt a seuils choisis",
+  "entree_hz": 440
+}

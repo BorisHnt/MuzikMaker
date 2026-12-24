@@ -1,0 +1,13 @@
+{
+  "rms_ac_v": 4.980038961958877,
+  "peak_ac_v": 5.570979472164794,
+  "mean_v": 0.5196176501139741,
+  "dominant_hz": "437.50; 1318.75; 881.25; 1756.25; 2193.75; 2637.50",
+  "gain_ecoute_appariee_db": -13.91059562811404,
+  "priorite_thres": true,
+  "c_nf": 18,
+  "seuil_mod_v": 0.8,
+  "ota_bias_ua": 500,
+  "impulsions_maitre": 167,
+  "impulsions_second": 658
+}

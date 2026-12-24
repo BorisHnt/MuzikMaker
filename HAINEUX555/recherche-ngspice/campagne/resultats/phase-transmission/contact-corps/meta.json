@@ -1,0 +1,17 @@
+{
+  "cas": "contact-corps",
+  "temp_c": 25,
+  "aging": null,
+  "quality": null,
+  "seed": 555,
+  "fronts": 33,
+  "hz": 436.48376904904023,
+  "dispersion_periode_us": 0.17351906019378985,
+  "duty_pct": 52.08229044957298,
+  "rms_ac": 3.9722101358408946,
+  "dc": 4.170916826024025,
+  "vpp": 7.963851050992916,
+  "rail_min": 9.0,
+  "cont_min": 5.9998887563889,
+  "cont_max": 6.0001714761814
+}

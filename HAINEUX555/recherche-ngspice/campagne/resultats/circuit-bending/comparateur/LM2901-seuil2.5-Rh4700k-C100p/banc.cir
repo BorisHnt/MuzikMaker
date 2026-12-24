@@ -1,0 +1,23 @@
+LM2901-seuil2.5-Rh4700k-C100p
+* TI LM2901/LM339 family model with explicit output pullup.
+.include "../../../../extension-sources/SLCJ010C/lm2901.lib"
+VD d 0 9
+VI in 0 SIN(2.5 0.9 440)
+VTH ref 0 2.5
+RI in ip 100k
+RH out ip 4700k
+XU ip ref d 0 out LM2901
+RPU out d 10k
+CL out 0 100p
+
+.options method=gear reltol=3e-4
+.options ngbehavior=ps
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .401 0 1u
+wrdata trace.dat v(in) v(out) v(ip)
+quit
+.endc
+.end

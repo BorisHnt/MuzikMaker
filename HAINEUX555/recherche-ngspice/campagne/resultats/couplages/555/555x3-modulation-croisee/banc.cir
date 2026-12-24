@@ -1,0 +1,44 @@
+555x3-modulation-croisee
+.include "../../../.././modeles-locaux/ne555-tiers.lib"
+VDD vdd 0 PWL(0 0 10u 9)
+RAa vdd da 4.7k
+RBa da ca 47k
+CTa ca 0 3.322038871e-08
+CVa va 0 10n
+ROa oa 0 100k
+COa oa 0 15p
+Xa 0 ca oa vdd va ca da vdd NE555
+RAb vdd db 4.7k
+RBb db cb 47k
+CTb cb 0 3.2627167483e-08
+CVb vb 0 10n
+ROb ob 0 100k
+COb ob 0 15p
+Xb 0 cb ob vdd vb cb db vdd NE555
+RAc vdd dc 4.7k
+RBc dc cc 47k
+CTc cc 0 3.9505327114e-07
+CVc vc 0 10n
+ROc oc 0 100k
+COc oc 0 15p
+Xc 0 cc oc vdd vc cc dc vdd NE555
+CCPLab oa kab 100n
+RCPLab kab vb 4.7k
+CCPLba ob kba 100n
+RCPLba kba va 10k
+CCPLca oc kca 100n
+RCPLca kca va 3.3k
+CCPLcb oc kcb 100n
+RCPLcb kcb vb 6.8k
+Bmix out 0 V=0.36*V(oa)+0.36*V(ob)+0.28*V(oc)
+
+.options method=gear reltol=5e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .181 0 2u
+wrdata trace.dat v(oa) v(ob) v(out) v(oc) v(va) v(vb) v(vc)
+quit
+.endc
+.end

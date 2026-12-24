@@ -1,0 +1,44 @@
+CAP-DISCH-10000R
+VDD vdd 0 9
+RR vdd rst 10k
+VP gate 0 PWL(0 0 20m 0 20.01m 1 36m 1 36.01m 0)
+Vsense ca sense 0
+SB sense da gate 0 BEND
+.model BEND SW(Ron=10000 Roff=1G Vt=.5 Vh=.1)
+.ic V(ca)=0
+RAa vdd da 4.7k
+RBa da ca 47k
+CTa ca 0 3.322038871e-08
+CVa cv 0 10n
+ROa oa 0 100k
+COa oa 0 15p
+Xa 0 ca oa rst cv ca da vdd KR1006VI1
+
+* KR1006VI1 datasheet behavioral reconstruction. Parameters are provisional.
+* Pin order: GND TRIG OUT RESET CONT THRES DISCH VCC.
+.subckt KR1006VI1 g tr out rst cv th dis vcc params: PRIOR=1
+Rdiv1 vcc cv 5k
+Rdiv2 cv div 5k
+Rdiv3 div g 5k
+* PRIOR=1: THRES dominates TRIG. PRIOR=0: comparison latch.
+Bmem target g V={V(rst,g)<0.7 ? 0 : (PRIOR>0.5 ? (V(th,g)>V(cv,g) ? 0 : (V(tr,g)<V(div,g) ? 1 : (V(q,g)>0.5 ? 1 : 0))) : (V(tr,g)<V(div,g) ? 1 : (V(th,g)>V(cv,g) ? 0 : (V(q,g)>0.5 ? 1 : 0))))}
+Rmem target q 1k
+Cmem q g 47p ic=0
+Bdis z g V={1-V(q,g)}
+Sdis dis g z g DISKR
+.model DISKR SW(Ron=10 Roff=1e10 Vt=0.5 Vh=0.03)
+Bout drive g V={0.1+V(q,g)*(max(V(vcc,g)-0.5,0.1)-0.1)}
+Rout drive out 10
+.ends KR1006VI1
+
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .061 0 1u
+wrdata trace.dat v(oa) v(ca) v(cv) i(Vsense)
+quit
+.endc
+.end

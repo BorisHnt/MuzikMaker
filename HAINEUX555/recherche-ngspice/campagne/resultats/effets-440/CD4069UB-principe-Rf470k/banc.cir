@@ -1,0 +1,22 @@
+CD4069UB-principe-Rf470k
+VD d 0 5
+VIN inp 0 SIN(0 1 440)
+CI inp src 1u
+RI src g 100k
+RF out g 470k
+MN out g 0 0 NM
+MP out g d d PM
+.model NM NMOS(level=1 VTO=.9 KP=100u LAMBDA=.025)
+.model PM PMOS(level=1 VTO=-1.15 KP=65u LAMBDA=.025)
+RL out 0 100k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .251 0 2u
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

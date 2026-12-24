@@ -1,0 +1,7 @@
+case,error
+dual_timer,Clipping at 8 V full scale: %USERPROFILE%\Code\ngspice\HAINEUX555\campagne\resultats\circuit-bending\double-timer\KR1006x2-P1-C33n-M0.8-I500u
+comparator,"circuit-bending/comparateur/LM2901-seuil2.5-Rh4700k-C100p: doAnalyses: TRAN:  Timestep too small; time = 0.00229445, timestep = 5.5831e-18: cause unrecorded.
+
+
+tran simulation(s) aborted
+"

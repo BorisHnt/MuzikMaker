@@ -1,0 +1,24 @@
+FDOA-01-scenario-2-sin-440
+* Original envelope: open loop gain, dominant pole, slew and fixed output swing.
+VP vp 0 15
+VN vn 0 -15
+VIN inp 0 SIN(0 0.25 440)
+RF out fb 19k
+RG fb 0 1k
+RL out 0 10000
+Cdom st 0 1n
+Rdom st 0 1591549.43092
+* The overdrive term bleeds the state outside the output range.
+Bgm 0 st I={min(max(0.0628318530718*V(inp,fb),-0.015),0.015)-0.1*(max(V(st)-12,0)+min(V(st)+12,0))}
+Bout out 0 V={max(-12,min(12,V(st)))}
+
+.options method=gear reltol=1e-5
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 5.6818181818181815e-06 0.05454545454545454 0 5.6818181818181815e-06
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

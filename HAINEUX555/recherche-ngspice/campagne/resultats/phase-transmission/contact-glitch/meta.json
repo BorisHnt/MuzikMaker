@@ -1,0 +1,17 @@
+{
+  "cas": "contact-glitch",
+  "temp_c": 25,
+  "aging": null,
+  "quality": null,
+  "seed": 555,
+  "fronts": 27,
+  "hz": 368.36522533339667,
+  "dispersion_periode_us": 773.4172943856164,
+  "duty_pct": 57.003354880896026,
+  "rms_ac": 3.903472696605362,
+  "dc": 4.753892091174581,
+  "vpp": 7.963889335216921,
+  "rail_min": 9.0,
+  "cont_min": 5.999903727437,
+  "cont_max": 6.0000672893821
+}

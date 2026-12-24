@@ -1,0 +1,31 @@
+LM741-bjt-tiers
+VDD vdd 0 PWL(0 0 5u 9)
+RA vdd dis 4700
+RB dis cap 47000
+CT cap 0 3.3220388709794684e-08 ic=0
+RL out 0 100k
+CL out 0 15p
+.include "../../../modeles-locaux/ne555-tiers.lib"
+X555 0 cap out vdd cv cap dis vdd NE555
+CCV cv 0 10n
+.include "../../../modeles-locaux/lm741/lm741.lib"
+VP vp 0 15
+VN vn 0 -15
+Xamp inp inv vp vn amp LM741
+RF amp inv 19k
+RG inv 0 1k
+Rload amp 0 10k
+Escale pre 0 out 0 0.01
+Cin pre inp 1u
+Rin inp 0 100k
+
+.options method=gear
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u 130m 0 1u uic
+wrdata trace.dat v(out) v(inp) v(amp)
+quit
+.endc
+.end

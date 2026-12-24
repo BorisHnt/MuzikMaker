@@ -1,0 +1,20 @@
+7040Hz-NJM4558-pousse
+VIN inp 0 PULSE(-0.5748670174786669 0.5251329825213332 0 2.5e-07 2.5e-07 7.415407951439e-05 0.00014237116581291122)
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/NJM4558.lib"
+XA inp invA vp vn out NJM4558_SUB
+RFA out invA 19000
+RGA invA 0 1k
+RLA out 0 10k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1.479640152e-06 0.13 0 1.479640152e-06
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

@@ -1,0 +1,23 @@
+Diodes-1p-3n-B0
+* Passive clipping with generic silicon diodes.
+VI in 0 SIN(0 2 440)
+VB ref 0 0
+RS in out 4.7k
+RL out 0 100k
+.model Dclip D(Is=3n N=1.7 Rs=.6 Cjo=3p)
+DP0 out ref Dclip
+DM0 ref m1 Dclip
+DM1 m1 m2 Dclip
+DM2 m2 out Dclip
+
+.options method=gear reltol=3e-4
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .401 0 1u
+wrdata trace.dat v(in) v(out)
+quit
+.endc
+.end

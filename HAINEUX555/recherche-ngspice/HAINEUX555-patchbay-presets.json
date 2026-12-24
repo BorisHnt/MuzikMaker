@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "project": "HAINEUX555",
+  "scope": "Behavioral ngspice prototype. Values do not specify physical chip limits.",
+  "defaultTimersHz": {
+    "A": 440,
+    "B": 448,
+    "C": 55
+  },
+  "presets": [
+    {
+      "id": "capture-b-via-cont",
+      "fixture": "A-B-CONT-47k",
+      "label": "Capture de B",
+      "links": [
+        {
+          "from": "timerA.OUT",
+          "to": "timerB.CONT",
+          "seriesResistanceOhm": 47000,
+          "seriesCapacitanceF": 1e-7
+        }
+      ],
+      "measuredRateHz": {
+        "A": 438.382,
+        "B": 438.383,
+        "C": 54.78
+      }
+    },
+    {
+      "id": "amp-feedback-c",
+      "fixture": "AOP-2-vers-C-CONT",
+      "label": "Retour ampli vers le timer lent",
+      "links": [
+        {
+          "from": "amp2.OUT",
+          "to": "timerC.CONT",
+          "seriesResistanceOhm": 6800,
+          "seriesCapacitanceF": 1e-7
+        }
+      ],
+      "measuredRateHz": {
+        "A": 439.003,
+        "B": 447.736,
+        "C": 126.87
+      },
+      "maxStepUs": 0.5
+    },
+    {
+      "id": "triple-feedback",
+      "fixture": "boucle-A-B-C-amplis",
+      "label": "Boucle trois timers",
+      "links": [
+        {
+          "from": "timerA.OUT",
+          "to": "timerB.CONT",
+          "seriesResistanceOhm": 10000,
+          "seriesCapacitanceF": 1e-7
+        },
+        {
+          "from": "timerB.OUT",
+          "to": "timerC.CONT",
+          "seriesResistanceOhm": 10000,
+          "seriesCapacitanceF": 1e-7
+        },
+        {
+          "from": "amp2.OUT",
+          "to": "timerA.CONT",
+          "seriesResistanceOhm": 10000,
+          "seriesCapacitanceF": 1e-7
+        }
+      ],
+      "measuredRateHz": {
+        "A": 354.364,
+        "B": 354.364,
+        "C": 118.121
+      },
+      "maxStepUs": 0.5
+    },
+    {
+      "id": "soft-rail-feedback",
+      "fixture": "rail-mou-boucle",
+      "label": "Boucle sous rail mou",
+      "supply": {
+        "resistanceOhm": 22,
+        "capacitanceF": 0.000022
+      },
+      "links": [
+        {
+          "from": "timerA.OUT",
+          "to": "timerB.CONT",
+          "seriesResistanceOhm": 10000,
+          "seriesCapacitanceF": 1e-7
+        },
+        {
+          "from": "amp2.OUT",
+          "to": "timerA.CONT",
+          "seriesResistanceOhm": 6800,
+          "seriesCapacitanceF": 1e-7
+        }
+      ],
+      "measuredRateHz": {
+        "A": 351.849,
+        "B": 351.849,
+        "C": 54.697
+      }
+    }
+  ],
+  "measurements": {
+    "windowStartS": 0.07,
+    "windowEndS": 0.181,
+    "countingThresholdV": 4,
+    "rate": "Number of rising-edge intervals divided by their summed duration"
+  }
+}

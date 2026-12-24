@@ -1,0 +1,9 @@
+{
+  "rms_ac_v": 2.4039334218987496,
+  "peak_ac_v": 3.0719900335713968,
+  "mean_v": 3.1018293743604697,
+  "dominant_hz": "437.50; 881.25; 1762.50; 1318.75; 2637.50; 3081.25",
+  "gain_ecoute_appariee_db": -7.600580780673495,
+  "modele": "collecteur ouvert comportemental",
+  "entree_hz": 440
+}

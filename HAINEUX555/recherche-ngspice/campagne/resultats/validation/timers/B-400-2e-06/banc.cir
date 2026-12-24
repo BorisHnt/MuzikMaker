@@ -1,0 +1,40 @@
+B-400-2e-06
+VDD vdd 0 PWL(0 0 10u 9)
+* Functional 555 for this astable only. TRIG and THRES are wired together.
+.subckt NE555 G TR OUT RST CV TH DIS VCC
+R1 VCC CV 5k
+R2 CV mid 5k
+R3 mid G 5k
+Bctrl ctrl G V=4*V(TH,G)/max(V(CV,G),.1)-3
+Sdis DIS G ctrl G SW555
+Slo OUT G ctrl G SW555
+Shi VCC OUT G ctrl SW555
+.model SW555 SW(Ron=10 Roff=1e10 Vt=0 Vh=1)
+.ends NE555
+RAa vdd da 4.7k
+RBa da ca 47k
+CTa ca 0 3.322038871e-08
+CVa va 0 10n
+ROa oa 0 100k
+COa oa 0 15p
+Xa 0 ca oa vdd va ca da vdd NE555
+RAb vdd db 4.7k
+RBb db cb 47k
+CTb cb 0 3.6542427581e-08
+CVb vb 0 10n
+ROb ob 0 100k
+COb ob 0 15p
+Xb 0 cb ob vdd vb cb db vdd NE555
+CCPLab oa kab 100n
+RCPLab kab vb 47k
+
+.options method=gear reltol=1e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2e-06 .241 0 2e-06
+wrdata trace.dat v(oa) v(ob)
+quit
+.endc
+.end

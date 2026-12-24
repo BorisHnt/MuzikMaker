@@ -1,0 +1,51 @@
+rail-2R
+* Functional 555 for this astable only. TRIG and THRES are wired together.
+.subckt NE555 G TR OUT RST CV TH DIS VCC
+R1 VCC CV 5k
+R2 CV mid 5k
+R3 mid G 5k
+Bctrl ctrl G V=4*V(TH,G)/max(V(CV,G),.1)-3
+Sdis DIS G ctrl G SW555
+Slo OUT G ctrl G SW555
+Shi VCC OUT G ctrl SW555
+.model SW555 SW(Ron=10 Roff=1e10 Vt=0 Vh=1)
+.ends NE555
+
+VDD feed 0 PWL(0 0 1m 9)
+RS feed vdd 2
+CDEC vdd gret 100u
+RG gret 0 0.001
+Venv env 0 PWL(0 0 40m 0 42m 1 90m 1 92m 0)
+Vsine s gret SIN(0 .15 137)
+Binput inp gret V=V(s,gret)*V(env)
+Bload vdd gret I=V(env)*(.16+.12*sin(2*pi*137*time))*max(0,min(1,V(vdd,gret)/2))
+Eload spk gret s gret 1
+RAa vdd da 4.7k
+RBa da ca 47k
+CTa ca gret 3.322038871e-08
+CVa va gret 10n
+ROa oa gret 100k
+COa oa gret 15p
+Xa gret ca oa vdd va ca da vdd NE555
+RAb vdd db 4.7k
+RBb db cb 47k
+CTb cb gret 8.3050971774e-09
+CVb vb gret 10n
+ROb ob gret 100k
+COb ob gret 15p
+Xb gret cb ob vdd vb cb db vdd NE555
+Eoa ya 0 oa gret 1
+Eob yb 0 ob gret 1
+Esp spout 0 spk gret 1
+Era rail 0 vdd gret 1
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 3u .131 0 3u
+wrdata trace.dat v(ya) v(yb) v(rail) v(gret) v(spout) i(VDD)
+quit
+.endc
+.end

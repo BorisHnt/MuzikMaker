@@ -1,0 +1,24 @@
+SC1403-0-scenario-1-sin-14080
+* Original envelope: open loop gain, dominant pole, slew and fixed output swing.
+VP vp 0 1.65
+VN vn 0 -1.65
+VIN inp 0 SIN(0 0.03 14080)
+RF out fb 19k
+RG fb 0 1k
+RL out 0 10000
+Cdom st 0 1n
+Rdom st 0 49735.9197162
+* The overdrive term bleeds the state outside the output range.
+Bgm 0 st I={min(max(0.20106192983*V(inp,fb),-0.07),0.07)-0.1*(max(V(st)-1.0,0)+min(V(st)+1.0,0))}
+Bout out 0 V={max(-1.0,min(1.0,V(st)))}
+
+.options method=gear reltol=1e-5
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1.7755681818181817e-07 0.0017045454545454545 0 1.7755681818181817e-07
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

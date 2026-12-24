@@ -1,0 +1,75 @@
+440Hz-sinus-ideal-pousse
+VIN inp 0 SIN(0 0.55 440)
+Cst0 s0 0 1n
+Rst0 s0 0 1G
+Bgm0 0 s0 I={min(max(0.000314159265*(19.9960008*V(inp)-V(s0)),-0.0005),0.0005)}
+Bclip0 o0 0 V={max(-13.7,min(13.7,V(s0)))}
+Rl0 o0 0 10k
+Cst1 s1 0 1n
+Rst1 s1 0 1G
+Bgm1 0 s1 I={min(max(0.000942477796*(19.9960008*V(inp)-V(s1)),-0.013),0.013)}
+Bclip1 o1 0 V={max(-13.5,min(13.5,V(s1)))}
+Rl1 o1 0 10k
+Cst2 s2 0 1n
+Rst2 s2 0 1G
+Bgm2 0 s2 I={min(max(0.000942477796*(19.9960008*V(inp)-V(s2)),-0.001),0.001)}
+Bclip2 o2 0 V={max(-13.2,min(13.2,V(s2)))}
+Rl2 o2 0 10k
+Cst3 s3 0 1n
+Rst3 s3 0 1G
+Bgm3 0 s3 I={min(max(0.000314159265*(19.9866718*V(inp)-V(s3)),-0.0003),0.0003)}
+Bclip3 o3 0 V={max(-10.5,min(10.5,V(s3)))}
+Rl3 o3 0 10k
+Cst4 s4 0 1n
+Rst4 s4 0 1G
+Bgm4 0 s4 I={min(max(0.000628318531*(19.9960008*V(inp)-V(s4)),-0.001),0.001)}
+Bclip4 o4 0 V={max(-14,min(14,V(s4)))}
+Rl4 o4 0 10k
+Cst5 s5 0 1n
+Rst5 s5 0 1G
+Bgm5 0 s5 I={min(max(0.00848230016*(19.9996*V(inp)-V(s5)),-0.006),0.006)}
+Bclip5 o5 0 V={max(-13.5,min(13.5,V(s5)))}
+Rl5 o5 0 10k
+Cst6 s6 0 1n
+Rst6 s6 0 1G
+Bgm6 0 s6 I={min(max(0.00471238898*(19.9987352*V(inp)-V(s6)),-0.005),0.005)}
+Bclip6 o6 0 V={max(-13.5,min(13.5,V(s6)))}
+Rl6 o6 0 10k
+Cst7 s7 0 1n
+Rst7 s7 0 1G
+Bgm7 0 s7 I={min(max(0.000314159265*(19.9960008*V(inp)-V(s7)),-0.0005),0.0005)}
+Bclip7 o7 0 V={max(-12,min(12,V(s7)))}
+Rl7 o7 0 10k
+Cst8 s8 0 1n
+Rst8 s8 0 1G
+Bgm8 0 s8 I={min(max(0.00109955743*(19.9996*V(inp)-V(s8)),-0.015),0.015)}
+Bclip8 o8 0 V={max(-14.8,min(14.8,V(s8)))}
+Rl8 o8 0 10k
+Cst9 s9 0 1n
+Rst9 s9 0 1G
+Bgm9 0 s9 I={min(max(0.0100530965*(19.9600798*V(inp)-V(s9)),-0.07),0.07)}
+Bclip9 o9 0 V={max(-1.0,min(1.0,V(s9)))}
+Rl9 o9 0 10k
+Edrv10 lin10 0 inp 0 20
+Rlp10 lin10 lp10 1000
+Clp10 lp10 0 1.3262911924324612e-09
+Bpwr10 p10 0 V={max(-3.5,min(3.5,V(lp10)))}
+Cout10 p10 o10 0.00025
+Rl10 o10 0 8
+Edrv11 lin11 0 inp 0 20
+Rlp11 lin11 lp11 1000
+Clp11 lp11 0 7.957747154594767e-09
+Bpwr11 p11 0 V={max(-6,min(6,V(lp11)))}
+Cout11 p11 o11 0.0015
+Rl11 o11 0 4
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1.2e-05 0.13 0 1.2e-05
+wrdata trace.dat v(inp) v(o0) v(o1) v(o2) v(o3) v(o4) v(o5) v(o6) v(o7) v(o8) v(o9) v(o10) v(o11)
+quit
+.endc
+.end

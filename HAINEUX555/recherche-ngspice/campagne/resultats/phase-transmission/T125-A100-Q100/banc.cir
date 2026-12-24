@@ -1,0 +1,25 @@
+T125-A100-Q100
+.include "../../.././modeles-locaux/ne555-tiers.lib"
+VDD vdd 0 PWL(0 0 10u 9)
+RAa vdd da 5076.0
+RBa da ca 49820.0
+CTa cstore 0 2.657631096783575e-08
+RESR ca cstore 20000.1
+RLEAK ca 0 999000.999000999
+CVa va 0 10n
+ROa oa 0 100k
+COa oa 0 15p
+Xa 0 ca oa vdd va ca da vdd NE555
+
+
+.options method=gear reltol=3e-4
+.temp 125
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .101 0 2u
+wrdata trace.dat v(oa) v(ca) v(va) v(vdd) i(VDD)
+quit
+.endc
+.end

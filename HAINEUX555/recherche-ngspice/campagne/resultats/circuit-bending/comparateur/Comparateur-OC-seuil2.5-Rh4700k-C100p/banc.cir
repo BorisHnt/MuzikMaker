@@ -1,0 +1,25 @@
+Comparateur-OC-seuil2.5-Rh4700k-C100p
+* Approximate open-collector comparator, not a vendor macromodel.
+VD d 0 9
+VI in 0 SIN(2.5 0.9 440)
+VTH ref 0 2.5
+RI in ip 100k
+RH out ip 4700k
+Ediff ctrl0 0 ref ip 1
+Rlag ctrl0 ctrl 1k
+Clag ctrl 0 1n
+Bsink out 0 I={V(out)*(1e-10 + (1/60)*(0.5+0.5*tanh(V(ctrl)/0.018)))}
+RPU out d 10k
+CL out 0 100p
+
+.options method=gear reltol=3e-4
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .401 0 1u
+wrdata trace.dat v(in) v(out) v(ip)
+quit
+.endc
+.end

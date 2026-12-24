@@ -1,0 +1,23 @@
+LM339-principe-seuil2.9
+VD d 0 5
+VIN inp 0 SIN(2.5 1 440)
+VTH ref 0 2.9
+RI inp ip 100k
+RH out ip 4700k
+Ediff ctrl0 0 ref ip 1
+Rlag ctrl0 ctrl 1k
+Clag ctrl 0 1n
+Bsink out 0 I={V(out)*(1e-10+(1/60)*(.5+.5*tanh(V(ctrl)/.018)))}
+RP out d 10k
+CL out 0 470p
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .251 0 2u
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

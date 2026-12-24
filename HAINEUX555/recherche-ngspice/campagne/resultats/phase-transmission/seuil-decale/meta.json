@@ -1,0 +1,17 @@
+{
+  "cas": "seuil-decale",
+  "temp_c": 25,
+  "aging": null,
+  "quality": null,
+  "seed": 555,
+  "fronts": 31,
+  "hz": 414.617975026507,
+  "dispersion_periode_us": 0.2220315248950612,
+  "duty_pct": 54.50773782009063,
+  "rms_ac": 3.9565503108171107,
+  "dc": 4.391919470224671,
+  "vpp": 7.963838834994935,
+  "rail_min": 9.0,
+  "cont_min": 6.2666543064717,
+  "cont_max": 6.2667308352302
+}

@@ -1,0 +1,37 @@
+{
+  "rms_ac_v": 3.0088831998837064,
+  "peak_ac_v": 4.162039500392558,
+  "mean_v": 4.184670509168931,
+  "dominant_hz": "331.25; 368.75; 37.50; 406.25; 1106.25; 1031.25",
+  "gain_ecoute_appariee_db": -3.527394446613644,
+  "frequence_A_hz": 373.24303731499236,
+  "frequence_B_hz": 363.1553881513699,
+  "coherence_phase_AB": 0.9999966712855427,
+  "A_fronts": 38,
+  "B_fronts": 37,
+  "frequence_C_hz": 36.76775419081482,
+  "nombre_555": 3,
+  "liens": [
+    {
+      "de": "a",
+      "vers": "b",
+      "serie": "4.7k"
+    },
+    {
+      "de": "b",
+      "vers": "a",
+      "serie": "10k"
+    },
+    {
+      "de": "c",
+      "vers": "a",
+      "serie": "3.3k"
+    },
+    {
+      "de": "c",
+      "vers": "b",
+      "serie": "6.8k"
+    }
+  ],
+  "duree_ecoute_s": 0.18
+}

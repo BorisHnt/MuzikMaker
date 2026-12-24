@@ -1,0 +1,27 @@
+LM741-TL072-deux-tons-V0.04
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/lm741/lm741.lib"
+.include "../../../.././modeles-locaux/TL072.301"
+VLOW lo 0 SIN(0 0.02 440)
+VHIGH hi 0 SIN(0 0.02 7040)
+Bsrc src 0 V=V(lo)+V(hi)
+XF src invF vp vn mid LM741
+RFF mid invF 19000
+RGF invF 0 1k
+RLF mid 0 10k
+XS mid invS vp vn out TL072
+RFS out invS 4000
+RGS invS 0 1k
+RLS out 0 10k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u 0.401 0 1u
+wrdata trace.dat v(src) v(mid) v(out)
+quit
+.endc
+.end

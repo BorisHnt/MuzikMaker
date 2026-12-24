@@ -1,0 +1,6 @@
+case,error
+LM741,"associations/LM741: doAnalyses: TRAN:  Timestep too small; time = 0.0416993, timestep = 1.25e-18: trouble with xamp:qx-instance q.xamp.q1
+
+
+tran simulation(s) aborted
+"

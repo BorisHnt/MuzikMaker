@@ -1,0 +1,24 @@
+K140UD7-estimation-palier
+* Original envelope: open loop gain, dominant pole, slew and fixed output swing.
+VP vp 0 15
+VN vn 0 -15
+VIN inp 0 PWL(0 0 50u 0 50.03u 0.70875 150u 0.70875 150.03u 0)
+RF out fb 19k
+RG fb 0 1k
+RL out 0 2000
+Cdom st 0 1n
+Rdom st 0 4774648.29276
+* The overdrive term bleeds the state outside the output range.
+Bgm 0 st I={min(max(0.00628318530718*V(inp,fb),-0.0003),0.0003)-0.1*(max(V(st)-10.5,0)+min(V(st)+10.5,0))}
+Bout out 0 V={max(-10.5,min(10.5,V(st)))}
+
+.options method=gear reltol=1e-5
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 25n 250u 0 25n
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

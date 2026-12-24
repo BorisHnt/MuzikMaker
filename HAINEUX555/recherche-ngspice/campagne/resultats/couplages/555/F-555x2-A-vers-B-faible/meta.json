@@ -1,0 +1,21 @@
+{
+  "rms_ac_v": 4.46475641661044,
+  "peak_ac_v": 4.705931357306446,
+  "mean_v": 4.706347666507809,
+  "dominant_hz": "437.50; 1318.75; 2193.75; 3075.00; 3950.00; 1756.25",
+  "gain_ecoute_appariee_db": -6.9638163304120795,
+  "frequence_A_hz": 438.9983923268754,
+  "frequence_B_hz": 438.9983929679884,
+  "coherence_phase_AB": 0.9999999978056412,
+  "A_fronts": 141,
+  "B_fronts": 141,
+  "nombre_555": 2,
+  "liens": [
+    {
+      "de": "a",
+      "vers": "b",
+      "serie": "47k"
+    }
+  ],
+  "modele": "555 fonctionnel astable"
+}

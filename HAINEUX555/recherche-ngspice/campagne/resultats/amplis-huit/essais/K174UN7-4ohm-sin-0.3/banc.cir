@@ -1,0 +1,21 @@
+K174UN7-4ohm-sin-0.3
+VDD vdd 0 15
+Bmid mid 0 V=V(vdd)/2
+VIN inp 0 SIN(0 0.3 1000)
+Eamp pre mid inp 0 20
+Rlp pre filtered 1k
+Clp filtered mid 7.96n
+Bdriver pin mid V={max(-6,min(6,V(filtered,mid)))}
+CO pin out 1500u
+RL out 0 4
+
+.options method=gear reltol=1e-5
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u 130m 0 1u
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

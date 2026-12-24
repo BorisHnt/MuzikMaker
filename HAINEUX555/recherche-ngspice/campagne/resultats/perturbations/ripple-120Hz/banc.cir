@@ -1,0 +1,22 @@
+ripple-120Hz
+VDD rail 0 SIN(9 0.4 120)
+RS rail vdd 1m
+RA vdd dis 4700
+RB dis cap 47000
+CT cap 0 3.3220388709794684e-08 ic=0
+RL out 0 100k
+CL out 0 15p
+.include "../../../modeles-locaux/ne555-tiers.lib"
+X555 0 cap out vdd cv cap dis vdd NE555
+CCV cv 0 10n
+
+.options method=gear reltol=1e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 0.8u 0.15 0 0.8u uic
+wrdata trace.dat v(out) v(cap) i(VDD) v(vdd)
+quit
+.endc
+.end

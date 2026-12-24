@@ -1,0 +1,15 @@
+{
+  "rms_ac_v": 1.6716585347459099,
+  "peak_ac_v": 3.010253322381377,
+  "mean_v": -0.0015316832603850057,
+  "dominant_hz": "437.50; 1318.75; 2193.75; 3068.75; 3950.00; 4825.00",
+  "gain_ecoute_appariee_db": 1.5866806095015877,
+  "ordre": [
+    "TL072",
+    "LM386"
+  ],
+  "attenuation": 0.055,
+  "charge_ohm": 8,
+  "puissance_moyenne_w": 0.3397267469940555,
+  "source": "train d'impulsions \u00e0 555 rejou\u00e9"
+}

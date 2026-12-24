@@ -1,0 +1,24 @@
+decharge-injection
+.include "../../.././modeles-locaux/ne555-tiers.lib"
+VDD vdd 0 PWL(0 0 10u 9)
+RAa vdd da 4.7k
+RBa da ca 47k
+CTa ca 0 3.322038871e-08
+CVa va 0 10n
+ROa oa 0 100k
+COa oa 0 15p
+Xa 0 ca oa vdd va ca da vdd NE555
+Vimp imp 0 PULSE(0 2 10m 1u 1u 50u 7m)
+Cimp imp da 100p
+
+.options method=gear reltol=3e-4
+.temp 25
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .101 0 2u
+wrdata trace.dat v(oa) v(ca) v(va) v(vdd) i(VDD)
+quit
+.endc
+.end

@@ -1,0 +1,22 @@
+bjt-tiers-temp-60
+VDD vdd 0 PWL(0 0 5u 9)
+RA vdd dis 4700
+RB dis cap 47000
+CT cap 0 3.3220388709794684e-08 ic=0
+RL out 0 100k
+CL out 0 15p
+.include "../../../modeles-locaux/ne555-tiers.lib"
+X555 0 cap out vdd cv cap dis vdd NE555
+CCV cv 0 10n
+
+.temp 60
+.options method=gear reltol=1e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 3.787878787878788e-06 0.04090909090909091 0 3.787878787878788e-06 uic
+wrdata trace.dat v(out) v(cap) i(VDD)
+quit
+.endc
+.end

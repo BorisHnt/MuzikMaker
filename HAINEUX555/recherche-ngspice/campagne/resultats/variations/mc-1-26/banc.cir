@@ -1,0 +1,24 @@
+mc-1-26
+VDD vdd 0 9
+RA vdd dis 4654.7122944916855
+RB dis cap 47302.02332617588
+CT cap 0 3.338342512129561e-08 ic=0
+RL out 0 100k
+CL out 0 15p
+BCTRL ctrl 0 V=6*V(cap)/max(V(vdd),0.1)-3
+Sdis dis 0 ctrl 0 S555
+Slo out 0 ctrl 0 S555
+Shi vdd out 0 ctrl S555
+.model S555 SW(Ron=10 Roff=1e10 Vt=0 Vh=1)
+
+.temp 25
+.options method=gear reltol=1e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 3.787878787878788e-06 0.04090909090909091 0 3.787878787878788e-06 uic
+wrdata trace.dat v(out) v(cap) i(VDD)
+quit
+.endc
+.end

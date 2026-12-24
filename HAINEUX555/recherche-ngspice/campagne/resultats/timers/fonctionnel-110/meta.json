@@ -1,0 +1,36 @@
+{
+  "model": "fonctionnel",
+  "target_hz": 110,
+  "vcc_v": 9,
+  "temp_c": 25,
+  "ra_ohm": 4700,
+  "rb_ohm": 47000,
+  "capacitance_f": 1.3288155483917874e-07,
+  "tmax_s": 2.2727272727272728e-06,
+  "freq_hz": 109.74772318047532,
+  "duty_pct": 52.2607540252511,
+  "period_std_s": 4.04172493307379e-08,
+  "out_min_v": -0.006120796963195,
+  "out_max_v": 9.0722884232648,
+  "cap_min_v": 3.0000000000002,
+  "cap_max_v": 5.9999999987991,
+  "supply_mean_a": 0.0010008104982008438,
+  "first_rising_s": 0.011897121025849096,
+  "audio": {
+    "rates_hz": [
+      48000,
+      96000
+    ],
+    "volts_per_fs": 6,
+    "channels": [
+      "out",
+      "cap"
+    ],
+    "repeat": "steady cycle; DC removed"
+  },
+  "spectrum": {
+    "grid_hz": 768000,
+    "window": "Hann",
+    "start_s": 0.09090909090909091
+  }
+}

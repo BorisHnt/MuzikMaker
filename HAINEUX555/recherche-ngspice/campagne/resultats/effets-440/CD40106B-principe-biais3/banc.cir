@@ -1,0 +1,20 @@
+CD40106B-principe-biais3
+VD d 0 5
+VIN inp 0 SIN(3 1 440)
+Vref ref 0 2.5
+Slo out 0 inp ref SM
+Shi d out ref inp SM
+.model SM SW(Ron=30 Roff=1G Vt=0 Vh=0.4)
+CL out 0 50p
+RL out 0 100k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .251 0 2u
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

@@ -1,0 +1,28 @@
+LM3900-principe-V0.4
+* Behavior-level Norton reconstruction, not a manufacturer macromodel.
+VCC vdd 0 9
+VBIAS bias 0 4.5
+VIN in 0 SIN(2.5 0.4 440)
+RP bias p 100k
+RI in m 100k
+RF out m 100k
+VPM p pd 0
+VMM m md 0
+DP pd 0 DIN
+DM md 0 DIN
+.model DIN D(Is=10f N=1)
+Bamp cmd 0 V={max(.15,min(V(vdd)-1.0,1e6*(I(VPM)-I(VMM))))}
+Rlag cmd out 100
+Clag out 0 1n
+RL out 0 10k
+
+.options method=gear reltol=3e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 2u .251 0 2u
+wrdata trace.dat v(in) v(out)
+quit
+.endc
+.end

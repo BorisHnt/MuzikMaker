@@ -1,0 +1,21 @@
+LM741-0C
+Vin inp 0 PWL(0 0 20m 0 20.01m .05 22m .05 22.01m -.05 24m -.05 24.01m 1.5 31m 1.5 31.01m 0) DC 0 AC 1
+.include "../../../modeles-locaux/lm741/lm741.lib"
+VP vp 0 15
+VN vn 0 -15
+Xamp inp inv vp vn amp LM741
+RF amp inv 19k
+RG inv 0 1k
+Rload amp 0 10k
+
+.temp 0
+.options method=gear
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 0.25u 36m 0 0.25u
+wrdata trace.dat v(inp) v(amp)
+quit
+.endc
+.end

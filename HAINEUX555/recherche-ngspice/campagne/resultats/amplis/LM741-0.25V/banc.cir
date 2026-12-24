@@ -1,0 +1,20 @@
+LM741-0.25V
+Vin inp 0 sin(0 0.25 1000)
+.include "../../../modeles-locaux/lm741/lm741.lib"
+VP vp 0 15
+VN vn 0 -15
+Xamp inp inv vp vn amp LM741
+RF amp inv 19k
+RG inv 0 1k
+Rload amp 0 10k
+
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 0.5u 120m 0 0.5u
+wrdata trace.dat v(inp) v(amp)
+quit
+.endc
+.end

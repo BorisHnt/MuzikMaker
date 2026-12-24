@@ -1,0 +1,20 @@
+LM741-1760-0.04
+VIN inp 0 SIN(0 0.04 1760)
+VP vp 0 15
+VN vn 0 -15
+.include "../../../.././modeles-locaux/lm741/lm741.lib"
+XA inp invA vp vn out LM741
+RFA out invA 19000
+RGA invA 0 1k
+RLA out 0 10k
+
+.options method=gear reltol=1e-4
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 5.6818181818181815e-06 0.035 0 5.6818181818181815e-06
+wrdata trace.dat v(inp) v(out)
+quit
+.endc
+.end

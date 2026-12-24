@@ -1,0 +1,25 @@
+CMOS-inverseur-A0-Rf100k-V0.12
+* Generic CMOS transistor pair, analog use inspired by CD4069UB.
+VD d 0 5
+VI in 0 SIN(0 0.12 440)
+CI in src 1u
+RI src g 100k
+RF out g 100k
+MN out g 0 0 NM
+MP out g d d PM
+.model NM NMOS(level=1 VTO=0.9 KP=100u LAMBDA=.025)
+.model PM PMOS(level=1 VTO=-0.9 KP=100u LAMBDA=.025)
+RL out 0 100k
+CL out 0 47p
+
+.options method=gear reltol=3e-4
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+tran 1u .401 0 1u
+wrdata trace.dat v(in) v(out) v(g)
+quit
+.endc
+.end

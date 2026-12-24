@@ -1,0 +1,16 @@
+{
+  "rms_ac_v": 1.0908589091866618,
+  "peak_ac_v": 1.7359844499353076,
+  "mean_v": -0.004145054931408418,
+  "dominant_hz": "437.50; 1318.75; 2193.75; 3075.00; 3950.00; 1756.25",
+  "gain_ecoute_appariee_db": 5.2791939740122675,
+  "nombre_555": 3,
+  "drive": 0.035,
+  "charge_ohm": 8,
+  "ordre": [
+    "TL072",
+    "LM386"
+  ],
+  "source_timer": "F-555x3-C-vers-B",
+  "rejeu_front_us": 2
+}

@@ -1,0 +1,4 @@
+campagne,cas,erreur
+matrice-cinq,"(14080, 'deux-555', 'clair')","Command '[WindowsPath('%USERPROFILE%/AppData/Local/Programs/ngspice-47/Spice64/bin/ngspice_con.exe'), '-b', 'banc.cir']' timed out after 60 seconds"
+matrice-cinq,"(14080, 'deux-555', 'pousse')","Command '[WindowsPath('%USERPROFILE%/AppData/Local/Programs/ngspice-47/Spice64/bin/ngspice_con.exe'), '-b', 'banc.cir']' timed out after 60 seconds"
+matrice-cinq,"(14080, 'trois-555', 'pousse')","Command '[WindowsPath('%USERPROFILE%/AppData/Local/Programs/ngspice-47/Spice64/bin/ngspice_con.exe'), '-b', 'banc.cir']' timed out after 60 seconds"

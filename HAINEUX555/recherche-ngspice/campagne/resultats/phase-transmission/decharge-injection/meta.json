@@ -1,0 +1,17 @@
+{
+  "cas": "decharge-injection",
+  "temp_c": 25,
+  "aging": null,
+  "quality": null,
+  "seed": 555,
+  "fronts": 33,
+  "hz": 436.3490372760618,
+  "dispersion_periode_us": 0.18806302228130167,
+  "duty_pct": 52.09623377807711,
+  "rms_ac": 3.9722493265618204,
+  "dc": 4.176379513512591,
+  "vpp": 7.963628281705208,
+  "rail_min": 9.0,
+  "cont_min": 5.9999923418067,
+  "cont_max": 6.0000672994567
+}

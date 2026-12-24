@@ -1,0 +1,20 @@
+TL072-ac
+Vin inp 0 dc 0 ac 1
+.include "../../../modeles-locaux/TL072.301"
+VP vp 0 15
+VN vn 0 -15
+Xamp inp inv vp vn amp TL072
+RF amp inv 19k
+RG inv 0 1k
+Rload amp 0 10k
+
+
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=13
+ac dec 100 10 1Meg
+wrdata trace.dat db(v(amp)) ph(v(amp))
+quit
+.endc
+.end

@@ -1,0 +1,11 @@
+{
+  "rms_ac_v": 0.28935778565401327,
+  "peak_ac_v": 0.4098623512420341,
+  "mean_v": 2.1381729996260828,
+  "dominant_hz": "437.50",
+  "gain_ecoute_appariee_db": 10.771324581671152,
+  "asymetrie": 1,
+  "feedback_kohm": 470,
+  "entree_vpk": 0.12,
+  "thd_pct": 0.019795632210875096
+}
