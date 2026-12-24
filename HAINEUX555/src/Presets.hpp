@@ -1,5 +1,6 @@
 #pragma once
 #include "IcEffects.hpp"
+#include "CircuitModels.hpp"
 
 namespace haineux {
 

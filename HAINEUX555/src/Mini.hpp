@@ -116,7 +116,7 @@ public:
         fs=rate; timer.prepare(rate*ampSteps); count=0; stage=Stage::idle;
         env=previousInput=previousDc=capMix=ampState=toneState=0; amplifier.reset(); decimator.reset();
         ampMix=1; phase=0; clipped=false;
-        outputGain=0; rail=9; contact=0; sinceControl=0;
+        outputGain=0; velocityGain=velocityTarget=1; rail=9; contact=0; sinceControl=0;
         random=555;
         dc = std::exp(-2*pi*12/(fs*ampSteps));
         smooth = -std::expm1(-1/(.004*fs));
@@ -140,6 +140,9 @@ public:
         wasPowered=powered();
         if (timerKind()==TimerKind::ne556) couplingTimer.configure(6+18*v[chaos],.58);
         retune();
+    }
+    void setVelocity(double velocity) noexcept {
+        velocityTarget=.2+.8*(std::isfinite(velocity) ? std::clamp(velocity,0.,1.) : 1.);
     }
     void setBend(double semitones) noexcept {
         bend=std::isfinite(semitones)?std::clamp(semitones,-2.,2.):0;
@@ -196,7 +199,8 @@ public:
             advanceEnvelope();
             const double on=powered()&&v[mute]<.5?master:0;
             outputGain+=smooth*(on-outputGain);
-            const double output=effects.processDelay(toneState*env);
+            velocityGain+=smooth*(velocityTarget-velocityGain);
+            const double output=effects.processDelay(toneState*env*velocityGain);
             samples[i]=static_cast<float>(std::clamp(output*outputGain, -.95, .95));
         }
     }
@@ -264,6 +268,6 @@ private:
     double fs=48000,bend=0,env=0,phase=0,rail=9,previousInput=0,previousDc=0;
     double capMix=0,ampMix=1,ampState=0,toneState=0,outputGain=0;
     double dc=0,smooth=0,railSmooth=0,attackStep=0,decayStep=0,releaseFactor=0;
-    double master=0,toneCoef=0;
+    double master=0,toneCoef=0,velocityGain=1,velocityTarget=1;
 };
 }
