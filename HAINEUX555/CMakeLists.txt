@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.16)
+project(HAINEUX555mini LANGUAGES CXX)
+enable_testing()
+add_executable(haineux_mini_tests tests/main.cpp)
+target_include_directories(haineux_mini_tests PRIVATE src)
+target_compile_features(haineux_mini_tests PRIVATE cxx_std_17)
+add_test(NAME haineux_mini_core COMMAND haineux_mini_tests)
+
+
+if(WIN32)
+    enable_language(RC)
+    add_executable(HAINEUX555mini WIN32 src/Standalone.cpp src/Faceplate.rc)
+    target_include_directories(HAINEUX555mini PRIVATE src)
+    target_compile_features(HAINEUX555mini PRIVATE cxx_std_17)
+    target_link_libraries(HAINEUX555mini PRIVATE ole32 avrt gdi32 user32)
+endif()
