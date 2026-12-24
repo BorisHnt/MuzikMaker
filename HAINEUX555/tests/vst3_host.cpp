@@ -151,7 +151,15 @@ int main(int argc,char** argv) {
         Ptr<IPluginFactory2> factory2;
         if (!check(factory.value && factory->countClasses()==2 &&
                     factory->queryInterface(IPluginFactory2_iid,factory2.out())==kResultOk,"factory")) return 4;
+        PFactoryInfo factoryInfo{};
+        if (!check(factory->getFactoryInfo(&factoryInfo)==kResultOk &&
+                   std::string(factoryInfo.vendor)=="FUTSU","manufacturer in factory metadata")) return 24;
         PClassInfo2 info{};
+        for (int32 index=0;index<factory->countClasses();++index) {
+            if (!check(factory2->getClassInfo2(index,&info)==kResultOk &&
+                       std::string(info.vendor)=="FUTSU" && std::string(info.version)=="0.1.0",
+                       "manufacturer and version in class metadata")) return 25;
+        }
         if (!check(factory2->getClassInfo2(0,&info)==kResultOk &&
                    std::string(info.subCategories)=="Instrument|Synth","instrument category")) return 5;
 

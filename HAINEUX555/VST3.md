@@ -4,7 +4,7 @@
 
 1. Extraire le ZIP.
 2. Copier le dossier entier `HAINEUX555 MINI.vst3` dans `C:\Program Files\Common Files\VST3`.
-3. Relancer le scan des plug-ins dans le DAW et ouvrir **HAINEUX555 MINI** sur une piste instrument ou MIDI.
+3. Relancer le scan des plug-ins dans le DAW et ouvrir **HAINEUX555 MINI** (constructeur **FUTSU**, version **0.1.0**) sur une piste instrument ou MIDI.
 
 Certains hôtes acceptent aussi `%LOCALAPPDATA%\Programs\Common\VST3` pour une installation propre au compte Windows. Le module DLL x64 est dans le bundle et porte l'extension `.vst3`. Garder la structure du dossier.
 

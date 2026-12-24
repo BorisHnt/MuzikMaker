@@ -448,6 +448,8 @@ private:
     IComponentHandler* handler=nullptr;
 };
 
+constexpr char manufacturer[]="FUTSU";
+
 class Factory final : public IPluginFactory2 {
 public:
     tresult PLUGIN_API queryInterface(const TUID id,void** object) override {
@@ -467,7 +469,7 @@ public:
     }
     tresult PLUGIN_API getFactoryInfo(PFactoryInfo* info) override {
         if (!info) return kInvalidArgument;
-        *info=PFactoryInfo("MuzikMaker","https://github.com/BorisHnt/MuzikMaker","",PFactoryInfo::kUnicode);
+        *info=PFactoryInfo(manufacturer,"https://github.com/BorisHnt/MuzikMaker","",PFactoryInfo::kUnicode);
         return kResultOk;
     }
     int32 PLUGIN_API countClasses() override { return 2; }
@@ -484,7 +486,7 @@ public:
                           index==0 ? kVstAudioEffectClass : kVstComponentControllerClass,
                           index==0 ? pluginName : "HAINEUX555 MINI Controller",
                           index==0 ? kDistributable : 0, index==0 ? "Instrument|Synth" : "",
-                          "MuzikMaker",version,kVstVersionString);
+                          manufacturer,version,kVstVersionString);
         return kResultOk;
     }
     tresult PLUGIN_API createInstance(FIDString classId,FIDString interfaceId,void** object) override {

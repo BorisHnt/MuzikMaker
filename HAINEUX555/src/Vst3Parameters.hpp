@@ -17,7 +17,7 @@ inline constexpr ParamID programId=1000, pitchBendId=1001;
 inline constexpr int programCount=static_cast<int>(factoryPresets.size());
 inline constexpr int parameterCount=countParams+2;
 inline constexpr char pluginName[]="HAINEUX555 MINI";
-inline constexpr char version[]="3.1.0";
+inline constexpr char version[]="0.1.0";
 
 struct Parameter {
     const wchar_t* name;
